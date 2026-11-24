@@ -11,6 +11,7 @@ const publicPaths = [
   '/verify-email',
   '/design-system',
   '/api/auth',
+  '/api/certificates',
   '/api/webhooks',
   '/api/health',
 ];
