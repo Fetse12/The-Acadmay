@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=JetBrains+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Lexend:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -46,9 +46,9 @@
     --radius-md: 8px;
     --focus: 0 0 0 2px var(--bg), 0 0 0 5px var(--brand);
 
-    /* Typography */
-    --font-heading: 'Source Serif 4', Georgia, Cambria, serif;
-    --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    /* Typography: Bold & Lexend per Figma Specs */
+    --font-heading: 'Lexend', system-ui, -apple-system, sans-serif;
+    --font-body: 'Lexend', system-ui, -apple-system, sans-serif;
   }
 
   :root[data-theme="dark"] {

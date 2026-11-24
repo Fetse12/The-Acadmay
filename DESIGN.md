@@ -235,3 +235,4 @@ Assign the cover color automatically from the course id so the catalog looks var
 | Date | Screen or component | Change | Reason |
 |---|---|---|---|
 | 2026-11-22 | Global Theme & All Screens | Replaced school exercise book concept with Timhirt authoritative palette (Deep Navy, Slate Blue, Warm Cream, Charcoal Ink) | Professional, credible, employer-grade aesthetic suitable for all ages and anytime learning |
+| 2026-11-22 | Typography System | Migrated all headings, titles, and body to bold Lexend typography | Match exact Figma Ethiopian Learning Academy specifications for hyper-legibility and modern geometric authority |

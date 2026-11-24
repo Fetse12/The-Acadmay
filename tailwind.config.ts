@@ -11,10 +11,10 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        heading: 'var(--font-heading)',
-        body: 'var(--font-body)',
-        sans: 'var(--font-body)',
-        serif: 'var(--font-heading)',
+        heading: ['"Lexend"', 'system-ui', 'sans-serif'],
+        body: ['"Lexend"', 'system-ui', 'sans-serif'],
+        sans: ['"Lexend"', 'system-ui', 'sans-serif'],
+        serif: ['"Lexend"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
       },
       colors: {
