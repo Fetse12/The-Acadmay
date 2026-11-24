@@ -1,0 +1,33 @@
+{
+  "nav": {
+    "courses": "Courses",
+    "signin": "Sign In",
+    "register": "Get Started",
+    "dashboard": "My Learning",
+    "signout": "Sign Out"
+  },
+  "home": {
+    "hero_title": "Learn. Grow. Achieve.",
+    "hero_subtitle": "High-quality courses taught by expert instructors.",
+    "browse_courses": "Browse Courses",
+    "start_free": "Start Learning Free"
+  },
+  "course": {
+    "enroll_free": "Enroll for Free",
+    "enroll": "Enroll Now",
+    "continue": "Continue Learning",
+    "free": "Free",
+    "lessons": "lessons",
+    "reviews": "reviews"
+  },
+  "auth": {
+    "signin": "Sign In",
+    "register": "Create Account",
+    "email": "Email",
+    "password": "Password",
+    "name": "Full Name",
+    "forgot_password": "Forgot password?",
+    "no_account": "Don't have an account?",
+    "has_account": "Already have an account?"
+  }
+}

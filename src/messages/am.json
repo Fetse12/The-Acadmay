@@ -1,0 +1,33 @@
+{
+  "nav": {
+    "courses": "ኮርሶች",
+    "signin": "ግባ",
+    "register": "ጀምር",
+    "dashboard": "ትምህርቴ",
+    "signout": "ውጣ"
+  },
+  "home": {
+    "hero_title": "ተማር። አድግ። አሳካ።",
+    "hero_subtitle": "ከባለሙያ አስተማሪዎች ከፍተኛ ጥራት ያላቸው ኮርሶች።",
+    "browse_courses": "ኮርሶችን ይዳስሱ",
+    "start_free": "ነፃ ትምህርት ጀምር"
+  },
+  "course": {
+    "enroll_free": "ነፃ ተመዝገብ",
+    "enroll": "አሁን ተመዝገብ",
+    "continue": "ትምህርት ቀጥል",
+    "free": "ነፃ",
+    "lessons": "ትምህርቶች",
+    "reviews": "ግምገማዎች"
+  },
+  "auth": {
+    "signin": "ግባ",
+    "register": "መለያ ፍጠር",
+    "email": "ኢሜይል",
+    "password": "የይለፍ ቃል",
+    "name": "ሙሉ ስም",
+    "forgot_password": "የይለፍ ቃል ረሳህ?",
+    "no_account": "መለያ የለህም?",
+    "has_account": "ቀድሞ መለያ አለህ?"
+  }
+}

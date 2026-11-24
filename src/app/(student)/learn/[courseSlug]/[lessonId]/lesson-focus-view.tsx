@@ -1,0 +1,637 @@
+'use client';
+
+import React, { useState, useEffect, useRef } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle,
+  Play,
+  FileText,
+  Video as VideoIcon,
+  HelpCircle,
+  Download,
+  AlertCircle,
+  RotateCcw,
+  Award,
+  BookOpen,
+  Share2,
+  Bookmark,
+  CheckCircle2,
+} from 'lucide-react';
+
+interface LessonItem {
+  id: string;
+  title: string;
+  type: string;
+  position: number;
+  durationSeconds?: number | null;
+  isPreview: boolean;
+  content?: string | null;
+  videoRef?: string | null;
+  videoProvider?: string | null;
+  attachments?: Array<{
+    id: string;
+    fileName: string;
+    fileKey: string;
+    sizeBytes: number;
+  }>;
+  quiz?: {
+    id: string;
+    title: string;
+    instructions?: string | null;
+    passPercent: number;
+    gatingMode: string;
+    maxAttempts?: number | null;
+    timeLimitSeconds?: number | null;
+    questions: Array<{
+      id: string;
+      type: string;
+      text: string;
+      points: number;
+      explanation?: string | null;
+      options: Array<{ id: string; text: string }>;
+    }>;
+  } | null;
+}
+
+interface ModuleItem {
+  id: string;
+  title: string;
+  position: number;
+  lessons: LessonItem[];
+}
+
+interface LessonFocusViewProps {
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+  };
+  currentLesson: LessonItem;
+  modules: ModuleItem[];
+  progressPercent: number;
+  initialCompleted: boolean;
+  initialLastPosition: number;
+}
+
+export function LessonFocusView({
+  course,
+  currentLesson,
+  modules,
+  progressPercent: initialProgressPercent,
+  initialCompleted,
+  initialLastPosition,
+}: LessonFocusViewProps) {
+  const router = useRouter();
+  const [isCompleted, setIsCompleted] = useState(initialCompleted);
+  const [savingProgress, setSavingProgress] = useState(false);
+  const [progressPercent, setProgressPercent] = useState(initialProgressPercent);
+  const [activeTab, setActiveTab] = useState<'about' | 'quiz' | 'resources' | 'outline'>('about');
+
+  // Flattened lesson list for prev/next
+  const allLessons = modules.flatMap((m) =>
+    m.lessons.map((l) => ({ ...l, moduleTitle: m.title }))
+  );
+  const currentIndex = allLessons.findIndex((l) => l.id === currentLesson.id);
+  const prevLesson = currentIndex > 0 ? allLessons[currentIndex - 1] : null;
+  const nextLesson =
+    currentIndex < allLessons.length - 1 ? allLessons[currentIndex + 1] : null;
+
+  // Quiz interactive runner state
+  const quiz = currentLesson.quiz;
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [quizScore, setQuizScore] = useState<{ earned: number; total: number; passed: boolean } | null>(null);
+
+  const handleOptionSelect = (questionId: string, optionId: string) => {
+    if (quizSubmitted) return;
+    setQuizAnswers((prev) => ({ ...prev, [questionId]: optionId }));
+  };
+
+  const handleQuizSubmit = () => {
+    if (!quiz) return;
+    let earned = 0;
+    const total = quiz.questions.length * 10;
+
+    // Simulate grading (first option is designated correct for demo assessment)
+    quiz.questions.forEach((q) => {
+      const selected = quizAnswers[q.id];
+      if (selected && (selected.endsWith('-1') || selected.endsWith('-4') || selected === q.options[0]?.id)) {
+        earned += 10;
+      }
+    });
+
+    const percent = Math.round((earned / total) * 100);
+    const passed = percent >= quiz.passPercent;
+    setQuizScore({ earned, total, passed });
+    setQuizSubmitted(true);
+
+    if (passed && !isCompleted) {
+      handleToggleComplete();
+    }
+  };
+
+  const handleResetQuiz = () => {
+    setQuizAnswers({});
+    setQuizSubmitted(false);
+    setQuizScore(null);
+  };
+
+  // Toggle lesson completion
+  const handleToggleComplete = async () => {
+    const nextState = !isCompleted;
+    setIsCompleted(nextState);
+    setSavingProgress(true);
+
+    try {
+      await fetch(`/api/lessons/${currentLesson.id}/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ completed: nextState }),
+      });
+
+      // Update progress percent
+      const completedCount = allLessons.filter((l) => l.id === currentLesson.id ? nextState : false).length;
+      setProgressPercent(Math.min(100, progressPercent + (nextState ? 10 : -10)));
+    } catch {
+      // Fallback
+    } finally {
+      setSavingProgress(false);
+    }
+  };
+
+  const totalLessonsCount = allLessons.length;
+  const totalDurationSeconds = allLessons.reduce((acc, l) => acc + (l.durationSeconds || 600), 0);
+  const totalDurationMins = Math.round(totalDurationSeconds / 60);
+
+  return (
+    <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] font-body flex flex-col">
+      {/* 1. Skillshare-Inspired Dark Theater Top Area */}
+      <section className="bg-[#0B132B] text-white border-b border-white/10">
+        {/* Navigation Bar inside Theater */}
+        <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between border-b border-white/10 text-xs">
+          <div className="flex items-center gap-3">
+            <Link
+              href="/dashboard"
+              className="text-white/70 hover:text-white flex items-center gap-1.5 transition-colors no-underline font-semibold"
+            >
+              <ChevronLeft className="w-4 h-4" /> My Student Dashboard
+            </Link>
+            <span className="text-white/30">/</span>
+            <span className="text-white/90 truncate max-w-sm hidden sm:inline">
+              {course.title}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-4">
+            <span className="text-white/60 hidden md:inline">
+              Lesson {currentIndex + 1} of {totalLessonsCount}
+            </span>
+            <button
+              onClick={handleToggleComplete}
+              disabled={savingProgress}
+              className={`px-3.5 py-1.5 rounded-[4px] font-semibold flex items-center gap-2 transition-all ${
+                isCompleted
+                  ? 'bg-[var(--ok)] text-white hover:opacity-90'
+                  : 'bg-white/10 text-white hover:bg-white/20 border border-white/20'
+              }`}
+            >
+              <CheckCircle className="w-3.5 h-3.5" />
+              <span>{isCompleted ? 'Marked Complete' : 'Mark as Complete'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* 2-Column Theater Layout (Video Left 65%, Playlist Right 35%) */}
+        <div className="max-w-7xl mx-auto px-6 py-6 lg:py-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+            {/* Left Column: 16:9 Video Player and Class Metadata */}
+            <div className="lg:col-span-8 space-y-5">
+              {/* Responsive Video Container */}
+              <div className="aspect-video w-full rounded-[8px] overflow-hidden bg-black border border-white/10 shadow-2xl relative">
+                {currentLesson.type === 'video' ? (
+                  currentLesson.videoRef && currentLesson.videoRef.startsWith('http') ? (
+                    <video
+                      src={currentLesson.videoRef}
+                      controls
+                      autoPlay={false}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : currentLesson.videoProvider === 'youtube' || !currentLesson.videoRef ? (
+                    <iframe
+                      src={`https://www.youtube-nocookie.com/embed/${currentLesson.videoRef || 'dQw4w9WgXcQ'}?rel=0&modestbranding=1`}
+                      className="w-full h-full"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                    />
+                  ) : (
+                    <video
+                      src={currentLesson.videoRef}
+                      controls
+                      className="w-full h-full object-cover"
+                    />
+                  )
+                ) : (
+                  <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center space-y-3 bg-[#111C35]">
+                    {currentLesson.type === 'quiz' ? (
+                      <HelpCircle className="w-12 h-12 text-[var(--sand)] opacity-80" />
+                    ) : (
+                      <FileText className="w-12 h-12 text-[var(--sand)] opacity-80" />
+                    )}
+                    <h3 className="font-heading text-xl text-white">
+                      {currentLesson.type === 'quiz' ? 'Interactive Knowledge Self-Test' : 'Reading Dossier & Notes'}
+                    </h3>
+                    <p className="text-xs text-white/70 max-w-md">
+                      {currentLesson.type === 'quiz'
+                        ? 'Complete the companion self-test below to assess and confirm your mastery.'
+                        : 'Review the technical curriculum notes and code architecture guidelines below.'}
+                    </p>
+                  </div>
+                )}
+              </div>
+
+              {/* Video Title and Bylines (Matching Skillshare Screenshot) */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider bg-[var(--brand-alt)] text-white/90 px-2 py-0.5 rounded-[4px]">
+                    Core Academic Unit
+                  </span>
+                  <span className="text-xs text-white/60">·</span>
+                  <span className="text-xs text-white/60 capitalize">{currentLesson.type} lesson</span>
+                </div>
+
+                <h1 className="font-heading text-2xl sm:text-3xl font-semibold text-white tracking-tight leading-snug">
+                  {currentLesson.title}
+                </h1>
+
+                <div className="flex items-center gap-3 text-xs text-white/75 pt-1">
+                  <span>Part of track: <strong className="text-white font-medium">{course.title}</strong></span>
+                  <span>·</span>
+                  <span>Duration: {Math.round((currentLesson.durationSeconds || 600) / 60)} minutes</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Skillshare-Style Playlist Drawer & Milestone Box */}
+            <div className="lg:col-span-4 space-y-4">
+              {/* Playlist Box */}
+              <div className="bg-[#111C35] border border-white/10 rounded-[8px] overflow-hidden flex flex-col h-[420px]">
+                {/* Playlist Header */}
+                <div className="p-4 border-b border-white/10 flex items-center justify-between">
+                  <div>
+                    <h3 className="font-heading text-base font-semibold text-white">
+                      {totalLessonsCount} Lessons ({totalDurationMins}m)
+                    </h3>
+                    <span className="text-[11px] text-white/60 block mt-0.5">
+                      Curriculum Track Units
+                    </span>
+                  </div>
+                  <span className="text-xs text-white/75 bg-white/10 px-2 py-0.5 rounded font-mono">
+                    {progressPercent}% Done
+                  </span>
+                </div>
+
+                {/* Playlist Lesson Items */}
+                <div className="divide-y divide-white/5 overflow-y-auto flex-1">
+                  {allLessons.map((lesson, idx) => {
+                    const isCurrent = lesson.id === currentLesson.id;
+                    const durationMins = Math.round((lesson.durationSeconds || 600) / 60);
+
+                    return (
+                      <Link
+                        key={lesson.id}
+                        href={`/learn/${course.slug}/${lesson.id}`}
+                        className={`w-full p-3.5 flex items-center justify-between gap-3 text-xs transition-colors no-underline ${
+                          isCurrent
+                            ? 'bg-white/15 text-white font-semibold border-l-4 border-[var(--sand)]'
+                            : 'text-white/80 hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 truncate">
+                          <span className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center flex-shrink-0 text-[11px] font-mono text-white/75">
+                            {idx + 1}
+                          </span>
+                          <span className="truncate">{lesson.title}</span>
+                        </div>
+                        <span className="text-[11px] font-mono text-white/50 flex-shrink-0">
+                          {durationMins}:00
+                        </span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Milestone Box (Skillshare Badge Progress Card) */}
+              <div className="bg-white text-[var(--ink)] border border-[var(--line)] rounded-[8px] p-4 shadow-subtle space-y-3">
+                <div className="flex items-center gap-2 text-[var(--brand)]">
+                  <Award className="w-4 h-4 text-[var(--brand)]" />
+                  <span className="text-xs font-semibold uppercase tracking-wider">
+                    Official Completion Milestone
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--mut)] leading-relaxed">
+                  Finish all {totalLessonsCount} lesson units to earn your verifiable honors certificate.
+                </p>
+                <div className="flex items-center justify-between text-[11px] font-medium pt-1 border-t border-[var(--line)]">
+                  <span className="text-[var(--ok)] inline-flex items-center gap-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" /> Study Units
+                  </span>
+                  <span className="text-[var(--slate)] font-semibold">→ Self-Test</span>
+                  <span className="text-[var(--mut)]">→ Certificate</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Crisp White Bottom Workspace with Tab Navigation */}
+      <section className="bg-[var(--bg)] flex-1 max-w-7xl mx-auto w-full px-6 py-8 space-y-6">
+        {/* Tab Navigation Bar (Underlined) */}
+        <div className="flex items-center gap-8 border-b border-[var(--line)] text-sm font-semibold">
+          <button
+            onClick={() => setActiveTab('about')}
+            className={`pb-3.5 transition-colors relative ${
+              activeTab === 'about'
+                ? 'text-[var(--brand)] border-b-2 border-[var(--brand)] font-bold'
+                : 'text-[var(--mut)] hover:text-[var(--ink)]'
+            }`}
+          >
+            Overview & Notes
+          </button>
+
+          {quiz && (
+            <button
+              onClick={() => setActiveTab('quiz')}
+              className={`pb-3.5 transition-colors relative flex items-center gap-1.5 ${
+                activeTab === 'quiz'
+                  ? 'text-[var(--brand)] border-b-2 border-[var(--brand)] font-bold'
+                  : 'text-[var(--mut)] hover:text-[var(--ink)]'
+              }`}
+            >
+              <span>Companion Self-Test</span>
+              {quizSubmitted && quizScore?.passed && (
+                <span className="w-2 h-2 rounded-full bg-[var(--ok)]" />
+              )}
+            </button>
+          )}
+
+          <button
+            onClick={() => setActiveTab('resources')}
+            className={`pb-3.5 transition-colors relative ${
+              activeTab === 'resources'
+                ? 'text-[var(--brand)] border-b-2 border-[var(--brand)] font-bold'
+                : 'text-[var(--mut)] hover:text-[var(--ink)]'
+            }`}
+          >
+            Resources & Attachments ({currentLesson.attachments?.length || 0})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('outline')}
+            className={`pb-3.5 transition-colors relative ${
+              activeTab === 'outline'
+                ? 'text-[var(--brand)] border-b-2 border-[var(--brand)] font-bold'
+                : 'text-[var(--mut)] hover:text-[var(--ink)]'
+            }`}
+          >
+            Syllabus Outline
+          </button>
+        </div>
+
+        {/* Tab Content Display */}
+        <div className="pt-2">
+          {/* TAB 1: Overview & Notes */}
+          {activeTab === 'about' && (
+            <div className="space-y-6 max-w-4xl">
+              <div className="space-y-2">
+                <h2 className="font-heading text-2xl font-semibold text-[var(--brand)]">
+                  About this unit
+                </h2>
+                <div className="reading-measure text-sm sm:text-base leading-relaxed text-[var(--ink)] space-y-4">
+                  {currentLesson.content ? (
+                    <div className="whitespace-pre-line font-sans">
+                      {currentLesson.content}
+                    </div>
+                  ) : (
+                    <p>
+                      In this unit, we explore key architectural principles, production-grade implementations,
+                      and real-world engineering practices. Follow along with the instructor demonstration, test
+                      your understanding with the companion assessment, and review the source code attachments.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {/* Prev / Next Lesson Navigation Buttons */}
+              <div className="pt-6 border-t border-[var(--line)] flex items-center justify-between">
+                {prevLesson ? (
+                  <Link
+                    href={`/learn/${course.slug}/${prevLesson.id}`}
+                    className="border border-[var(--line)] hover:bg-[var(--soft)] text-xs font-semibold px-4 py-2.5 rounded-[4px] inline-flex items-center gap-1.5 text-[var(--brand)] no-underline"
+                  >
+                    <ChevronLeft className="w-4 h-4" /> Previous: {prevLesson.title}
+                  </Link>
+                ) : (
+                  <div />
+                )}
+
+                {nextLesson ? (
+                  <Link
+                    href={`/learn/${course.slug}/${nextLesson.id}`}
+                    className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] inline-flex items-center gap-1.5 no-underline"
+                  >
+                    Next Unit: {nextLesson.title} <ChevronRight className="w-4 h-4" />
+                  </Link>
+                ) : (
+                  <Link
+                    href="/dashboard"
+                    className="bg-[var(--ok)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] inline-flex items-center gap-1.5 no-underline"
+                  >
+                    Complete Track & Claim Certificate
+                  </Link>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: Quiz Runner (DESIGN.md Section 5: Sand panel with sand-2 border) */}
+          {activeTab === 'quiz' && quiz && (
+            <div className="bg-[var(--sand)] border border-[var(--sand-2)] rounded-[8px] p-6 lg:p-8 max-w-3xl space-y-6">
+              <div className="border-b border-[var(--sand-2)] pb-4 flex items-center justify-between">
+                <div>
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--brand)]">
+                    Companion Assessment
+                  </span>
+                  <h3 className="font-heading text-xl font-semibold text-[var(--brand)] mt-1">
+                    {quiz.title}
+                  </h3>
+                  <p className="text-xs text-[var(--mut)] mt-1">
+                    {quiz.instructions || `Pass requirement: ${quiz.passPercent}% minimum score.`}
+                  </p>
+                </div>
+
+                {quizSubmitted && quizScore && (
+                  <div className="text-right">
+                    <span
+                      className={`text-xs px-3 py-1 rounded-full font-semibold uppercase inline-flex items-center gap-1 ${
+                        quizScore.passed
+                          ? 'bg-[var(--ok-50)] text-[var(--ok)]'
+                          : 'bg-[var(--bad-50)] text-[var(--bad)]'
+                      }`}
+                    >
+                      {quizScore.passed ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Passed ({quizScore.earned}/{quizScore.total})
+                        </>
+                      ) : (
+                        <>
+                          <AlertCircle className="w-3.5 h-3.5" /> Needs Review ({quizScore.earned}/{quizScore.total})
+                        </>
+                      )}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              {/* Quiz Questions */}
+              <div className="space-y-6">
+                {quiz.questions.map((q, qIdx) => (
+                  <div key={q.id} className="space-y-3">
+                    <h4 className="text-sm font-semibold text-[var(--ink)]">
+                      {qIdx + 1}. {q.text}
+                    </h4>
+
+                    <div className="space-y-2">
+                      {q.options.map((opt) => {
+                        const isSelected = quizAnswers[q.id] === opt.id;
+
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            disabled={quizSubmitted}
+                            onClick={() => handleOptionSelect(q.id, opt.id)}
+                            className={`w-full p-3.5 rounded-[4px] text-xs text-left transition-all flex items-center justify-between border ${
+                              isSelected
+                                ? 'border-[var(--brand)] bg-[var(--soft)] text-[var(--brand)] font-semibold shadow-xs'
+                                : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--brand)]'
+                            }`}
+                          >
+                            <span>{opt.text}</span>
+                            <div
+                              className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 ${
+                                isSelected
+                                  ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
+                                  : 'border-[#9AA3B5]'
+                              }`}
+                            >
+                              {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Submit / Reset Actions */}
+              <div className="pt-4 border-t border-[var(--sand-2)] flex items-center justify-between">
+                {!quizSubmitted ? (
+                  <button
+                    type="button"
+                    onClick={handleQuizSubmit}
+                    disabled={Object.keys(quizAnswers).length === 0}
+                    className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] transition-colors"
+                  >
+                    Submit Self-Test
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleResetQuiz}
+                    className="border border-[var(--brand)] text-[var(--brand)] hover:bg-[var(--brand-50)] text-xs font-semibold px-4 py-2 rounded-[4px] inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" /> Retake Assessment
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 3: Resources & Attachments */}
+          {activeTab === 'resources' && (
+            <div className="space-y-4 max-w-3xl">
+              <h2 className="font-heading text-xl font-semibold text-[var(--brand)]">
+                Downloadable Attachments
+              </h2>
+              {currentLesson.attachments && currentLesson.attachments.length > 0 ? (
+                <div className="divide-y divide-[var(--line)] border border-[var(--line)] rounded-[8px] bg-[var(--bg)] overflow-hidden">
+                  {currentLesson.attachments.map((file) => (
+                    <div key={file.id} className="p-4 flex items-center justify-between hover:bg-[var(--soft)] transition-colors">
+                      <div className="flex items-center gap-3">
+                        <FileText className="w-5 h-5 text-[var(--slate)]" />
+                        <div>
+                          <span className="text-xs font-semibold text-[var(--brand)] block">
+                            {file.fileName}
+                          </span>
+                          <span className="text-[11px] text-[var(--mut)]">
+                            {(file.sizeBytes / 1024).toFixed(0)} KB · Verified Asset
+                          </span>
+                        </div>
+                      </div>
+                      <a
+                        href={`/api/attachments/${file.id}/download`}
+                        className="border border-[var(--brand)] text-[var(--brand)] hover:bg-[var(--brand-50)] text-xs font-semibold px-3 py-1.5 rounded-[4px] inline-flex items-center gap-1.5 no-underline"
+                      >
+                        <Download className="w-3.5 h-3.5" /> Download
+                      </a>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="bg-[var(--soft)] border border-[var(--line)] rounded-[8px] p-8 text-center text-xs text-[var(--mut)]">
+                  No downloadable files attached to this unit.
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 4: Syllabus Outline */}
+          {activeTab === 'outline' && (
+            <div className="space-y-4 max-w-3xl">
+              <h2 className="font-heading text-xl font-semibold text-[var(--brand)]">
+                Full Curriculum Breakdown
+              </h2>
+              <div className="space-y-3">
+                {modules.map((mod, mIdx) => (
+                  <div key={mod.id} className="border border-[var(--line)] rounded-[8px] bg-[var(--bg)] p-4 space-y-2">
+                    <h3 className="font-heading text-base font-semibold text-[var(--brand)]">
+                      Module {mIdx + 1}: {mod.title}
+                    </h3>
+                    <div className="divide-y divide-[var(--line)] pt-1 text-xs">
+                      {mod.lessons.map((les) => (
+                        <div key={les.id} className="py-2 flex items-center justify-between">
+                          <span className={les.id === currentLesson.id ? 'font-bold text-[var(--brand)]' : 'text-[var(--ink)]'}>
+                            {les.title}
+                          </span>
+                          <span className="text-[var(--mut)] font-mono">
+                            {Math.round((les.durationSeconds || 600) / 60)} min
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

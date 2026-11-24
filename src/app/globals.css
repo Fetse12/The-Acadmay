@@ -1,0 +1,133 @@
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;0,8..60,700;1,8..60,400&family=JetBrains+Mono:wght@400;500&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* DESIGN.md: Timhirt Core Palette */
+    --bg: #FFFFFF;
+    --soft: #F8FAFC;
+    --ink: #1E293B;
+    --mut: #566074;
+    --line: #E2E6EC;
+
+    --brand: #1D3557;
+    --brand-hover: #162A47;
+    --brand-alt: #28466E;
+    --brand-50: #EAEFF6;
+
+    --slate: #3B5F8A;
+    --slate-alt: #4A6FA5;
+    --slate-50: #EEF3F9;
+
+    --sand: #F7F4EC;
+    --sand-2: #E4DAC6;
+
+    --ok: #18794E;
+    --ok-50: #E5F3EC;
+    --bad: #B42318;
+    --bad-50: #FBEAE8;
+    --warn: #8A5A00;
+    --warn-50: #FFF4DB;
+
+    /* Semantic mappings to preserve compatibility */
+    --bg-canvas: var(--bg);
+    --bg-surface: var(--bg);
+    --bg-muted: var(--sand);
+    --text-primary: var(--ink);
+    --text-secondary: var(--mut);
+    --border-default: var(--line);
+    --accent-primary: var(--brand);
+    --accent-hover: var(--brand-hover);
+
+    --radius-sm: 4px;
+    --radius-md: 8px;
+    --focus: 0 0 0 2px var(--bg), 0 0 0 5px var(--brand);
+
+    /* Typography */
+    --font-heading: 'Source Serif 4', Georgia, Cambria, serif;
+    --font-body: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  }
+
+  :root[data-theme="dark"] {
+    --bg: #0F1424;
+    --soft: #171D33;
+    --ink: #EEF1F8;
+    --mut: #A3ACC2;
+    --line: #2A3150;
+
+    --brand: #9DB0FF;
+    --brand-hover: #BBCBFF;
+    --brand-alt: #7FA0FF;
+    --brand-50: #24355E;
+
+    --slate: #8FB0E8;
+    --slate-alt: #A5C4F5;
+    --slate-50: #1E2A47;
+
+    --sand: #1A2236;
+    --sand-2: #2A3550;
+
+    --ok: #6FD3A0;
+    --ok-50: #1B3528;
+    --bad: #FF8A80;
+    --bad-50: #381E21;
+    --warn: #FFD166;
+    --warn-50: #382E17;
+
+    --bg-canvas: var(--bg);
+    --bg-surface: var(--soft);
+    --bg-muted: var(--sand);
+    --text-primary: var(--ink);
+    --text-secondary: var(--mut);
+    --border-default: var(--line);
+    --accent-primary: var(--brand);
+    --accent-hover: var(--brand-hover);
+  }
+}
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  body {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, .font-heading {
+    font-family: var(--font-heading);
+    color: var(--brand);
+    letter-spacing: -0.015em;
+  }
+
+  a {
+    color: var(--slate);
+    text-decoration-skip-ink: auto;
+  }
+
+  a:hover {
+    text-decoration: underline;
+  }
+
+  .reading-measure {
+    max-width: 68ch;
+  }
+
+  code, pre, .font-mono, .tabular-nums {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

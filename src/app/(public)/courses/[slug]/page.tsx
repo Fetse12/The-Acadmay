@@ -1,0 +1,351 @@
+import { getCourseBySlug } from '@/modules/catalog';
+import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { auth } from '@/lib/auth';
+import { checkEnrollment } from '@/modules/enrollment';
+import { formatMoney } from '@/lib/utils';
+import { CheckCircle2, Video, FileText, HelpCircle, Lock, ShieldCheck, ArrowRight, Award } from 'lucide-react';
+
+interface PageProps {
+  params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const course = await getCourseBySlug(slug);
+  if (!course) return { title: 'Course Not Found' };
+
+  return {
+    title: course.title,
+    description: course.subtitle ?? course.description.slice(0, 160),
+    openGraph: {
+      title: course.title,
+      description: course.subtitle ?? course.description.slice(0, 160),
+      images: course.thumbnailUrl ? [course.thumbnailUrl] : [],
+    },
+  };
+}
+
+export default async function CourseDetailPage({ params }: PageProps) {
+  const { slug } = await params;
+  const course = await getCourseBySlug(slug);
+  if (!course) notFound();
+
+  const session = await auth();
+  const enrollmentResult = session?.user?.id
+    ? await checkEnrollment(session.user.id, course.id)
+    : null;
+  const enrollment = enrollmentResult?.enrollment ?? null;
+
+  const totalLessons = (course.modules || []).reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0);
+  const totalDurationSeconds = (course.modules || []).reduce(
+    (acc: number, m: any) =>
+      acc + (m.lessons || []).reduce((lAcc: number, l: any) => lAcc + (l.durationSeconds || 0), 0),
+    0
+  );
+  const totalHours = Math.floor(totalDurationSeconds / 3600);
+  const totalMins = Math.round((totalDurationSeconds % 3600) / 60);
+
+  const isFree = course.priceMinor === 0;
+
+  // Schema.org Course Structured Data (FR-CAT-06)
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Course',
+    name: course.title,
+    description: course.subtitle || course.description,
+    provider: {
+      '@type': 'Organization',
+      name: process.env.NEXT_PUBLIC_APP_NAME || 'The Academy',
+    },
+    instructor: {
+      '@type': 'Person',
+      name: course.instructor.name,
+    },
+    offers: {
+      '@type': 'Offer',
+      price: isFree ? '0' : (course.priceMinor / 100).toFixed(2),
+      priceCurrency: course.currency,
+    },
+  };
+
+  return (
+    <div className="min-h-screen bg-[var(--bg-canvas)] py-10 px-6 pb-28 md:pb-16">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      <div className="max-w-6xl mx-auto">
+        {/* Navigation Breadcrumb */}
+        <div className="flex items-center gap-2 text-xs font-mono text-[var(--text-secondary)] mb-6">
+          <Link href="/courses" className="hover:text-[var(--text-primary)]">
+            Curriculum
+          </Link>
+          <span>/</span>
+          <span className="truncate max-w-sm text-[var(--text-primary)]">{course.title}</span>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+          {/* Main Course Dossier (Left 8 Cols) */}
+          <div className="lg:col-span-8 space-y-8">
+            <div>
+              <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-[4px] bg-[var(--bg-muted)] border border-[var(--border-default)] text-xs font-mono text-[var(--text-secondary)] mb-3">
+                <span className="capitalize">{course.level} Level</span>
+                <span>·</span>
+                <span>{course.language.toUpperCase()}</span>
+                {course.categories[0] && (
+                  <>
+                    <span>·</span>
+                    <span className="text-[var(--accent-primary)] font-medium">
+                      {course.categories[0].category.name}
+                    </span>
+                  </>
+                )}
+              </div>
+
+              <h1 className="font-serif text-3xl sm:text-5xl font-semibold tracking-tight text-[var(--text-primary)] leading-[1.15] mb-4">
+                {course.title}
+              </h1>
+
+              {course.subtitle && (
+                <p className="text-base sm:text-lg text-[var(--text-secondary)] leading-relaxed mb-6 max-w-measure">
+                  {course.subtitle}
+                </p>
+              )}
+
+              {/* Instructor Bylines & Metadata */}
+              <div className="flex flex-wrap items-center gap-4 text-xs font-mono text-[var(--text-secondary)] pt-4 border-t border-[var(--border-default)]">
+                <div>
+                  Taught by{' '}
+                  <span className="font-sans font-medium text-[var(--text-primary)]">
+                    {course.instructor.name}
+                  </span>
+                </div>
+                <span>·</span>
+                <div className="tabular-nums">
+                  {totalLessons} lessons ({totalHours > 0 ? `${totalHours}h ` : ''}{totalMins}m total)
+                </div>
+                {course.ratingCount > 0 && (
+                  <>
+                    <span>·</span>
+                    <div className="font-sans font-medium text-[var(--text-primary)]">
+                      ★ {Number(course.ratingAvg).toFixed(1)} ({course.ratingCount} reviews)
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Course Narrative Description */}
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-6 lg:p-8 space-y-4">
+              <h2 className="font-serif text-2xl font-semibold text-[var(--text-primary)]">
+                About this course
+              </h2>
+              <div className="reading-measure text-[1.0625rem] leading-[1.7] text-[var(--text-primary)] space-y-4 font-sans">
+                <p>{course.description}</p>
+              </div>
+            </div>
+
+            {/* Syllabus Accordion / Outline */}
+            <div className="space-y-4">
+              <div className="flex items-baseline justify-between">
+                <h2 className="font-serif text-2xl font-semibold text-[var(--text-primary)]">
+                  Curriculum Syllabus
+                </h2>
+                <span className="text-xs font-mono text-[var(--text-secondary)]">
+                  {course.modules.length} modules · {totalLessons} units
+                </span>
+              </div>
+
+              <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-[8px] bg-[var(--bg-surface)] overflow-hidden">
+                {(course.modules || []).map((mod: any, i: number) => (
+                  <details key={mod.id} className="group p-5" open={i === 0}>
+                    <summary className="flex items-center justify-between cursor-pointer list-none">
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs font-mono uppercase bg-[var(--bg-muted)] text-[var(--text-secondary)] px-2 py-0.5 rounded-[4px]">
+                          Module {i + 1}
+                        </span>
+                        <h3 className="font-serif font-semibold text-base text-[var(--text-primary)]">
+                          {mod.title}
+                        </h3>
+                      </div>
+                      <span className="text-xs font-mono text-[var(--text-secondary)]">
+                        {mod.lessons.length} lessons
+                      </span>
+                    </summary>
+
+                    <div className="mt-4 pt-3 border-t border-[var(--border-default)] space-y-2">
+                      {(mod.lessons || []).map((lesson: any) => (
+                        <div
+                          key={lesson.id}
+                          className="flex items-center justify-between text-xs py-2 px-3 rounded-[4px] hover:bg-[var(--bg-canvas)] transition-colors"
+                        >
+                          <div className="flex items-center gap-2.5">
+                            {lesson.type === 'video' ? (
+                              <Video className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                            ) : lesson.type === 'quiz' ? (
+                              <HelpCircle className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                            ) : (
+                              <FileText className="w-3.5 h-3.5 text-[var(--text-secondary)]" />
+                            )}
+                            <span className="text-[var(--text-primary)] font-medium">
+                              {lesson.title}
+                            </span>
+                            {lesson.isPreview && (
+                              <span className="text-[10px] text-[#15803D] bg-[#DCFCE7] px-1.5 py-0.2 rounded font-sans font-medium">
+                                Free Preview
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-3 font-mono text-[var(--text-secondary)]">
+                            {lesson.durationSeconds && (
+                              <span>{Math.round(lesson.durationSeconds / 60)} min</span>
+                            )}
+                            {!lesson.isPreview && !enrollment && (
+                              <Lock className="w-3 h-3 text-[var(--text-secondary)] opacity-40" />
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
+                ))}
+              </div>
+            </div>
+
+            {/* Instructor Profile Card */}
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-6 flex flex-col sm:flex-row items-start gap-4">
+              <div className="w-12 h-12 rounded-full bg-[var(--bg-muted)] border border-[var(--border-default)] flex items-center justify-center font-serif text-lg font-bold text-[var(--accent-primary)] flex-shrink-0">
+                {course.instructor.name.charAt(0)}
+              </div>
+              <div className="space-y-1">
+                <span className="text-xs font-mono uppercase text-[var(--text-secondary)]">
+                  Primary Instructor
+                </span>
+                <h4 className="font-serif font-semibold text-lg text-[var(--text-primary)]">
+                  {course.instructor.name}
+                </h4>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Educator and subject matter authority. Dedicated to delivering high-signal, rigorous study content.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Desktop Sticky Purchase / Enrollment Card (Right 4 Cols) */}
+          <div className="lg:col-span-4 sticky top-6">
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-6 shadow-[0_4px_12px_rgba(24,24,27,0.04)] space-y-6">
+              {course.thumbnailUrl && (
+                <div className="aspect-video w-full rounded-[6px] overflow-hidden border border-[var(--border-default)] bg-[var(--bg-muted)]">
+                  <img
+                    src={course.thumbnailUrl}
+                    alt={course.title}
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+
+              <div>
+                <div className="flex items-baseline justify-between mb-1">
+                  <span className="text-xs font-mono uppercase tracking-wider text-[var(--text-secondary)]">
+                    Tuition / Fee
+                  </span>
+                  <span className="text-2xl font-mono font-bold text-[var(--text-primary)]">
+                    {isFree ? (
+                      <span className="text-[#15803D] bg-[#DCFCE7] px-2.5 py-0.5 rounded-[4px] text-sm font-sans font-medium">
+                        Free Access
+                      </span>
+                    ) : (
+                      formatMoney(course.priceMinor, course.currency)
+                    )}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] font-mono">
+                  {isFree ? 'Instant digital enrollment' : 'One-time payment · Lifetime access'}
+                </p>
+              </div>
+
+              {/* Primary Enrollment Action */}
+              <div>
+                {enrollment ? (
+                  <Link
+                    href={`/learn/${course.slug}/${course.modules[0]?.lessons[0]?.id || ''}`}
+                    className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150"
+                  >
+                    Continue Study Workspace
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                ) : (
+                  <form
+                    action={`/api/courses/${course.id}/enroll`}
+                    method="POST"
+                    className="w-full"
+                  >
+                    <button
+                      type="submit"
+                      className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150 shadow-sm"
+                    >
+                      {isFree ? 'Enroll in Course' : 'Proceed to Checkout'}
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </form>
+                )}
+              </div>
+
+              {/* Feature Checklist */}
+              <div className="pt-4 border-t border-[var(--border-default)] space-y-2 text-xs font-mono text-[var(--text-secondary)]">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+                  <span>Full access to all {totalLessons} units</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-[#15803D]" />
+                  <span>Interactive quizzes & auto-grading</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Award className="w-4 h-4 text-[#15803D]" />
+                  <span>Tamper-proof verifiable certificate</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Mobile Sticky Bottom Enrollment Bar (Per SDD 4.3 and DESIGN.md Section 5) */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-[var(--bg-surface)] border-t border-[var(--border-default)] p-4 flex items-center justify-between shadow-[0_-4px_12px_rgba(24,24,27,0.06)]">
+        <div>
+          <span className="text-xs font-mono text-[var(--text-secondary)] block">
+            {isFree ? 'Tuition' : 'Total Course Fee'}
+          </span>
+          <span className="font-mono font-bold text-lg text-[var(--text-primary)]">
+            {isFree ? 'Free' : formatMoney(course.priceMinor, course.currency)}
+          </span>
+        </div>
+
+        <div>
+          {enrollment ? (
+            <Link
+              href={`/learn/${course.slug}/${course.modules[0]?.lessons[0]?.id || ''}`}
+              className="bg-[var(--accent-primary)] text-white text-xs font-semibold px-5 py-2.5 rounded-[6px] inline-flex items-center gap-1.5"
+            >
+              Continue Study →
+            </Link>
+          ) : (
+            <form action={`/api/courses/${course.id}/enroll`} method="POST">
+              <button
+                type="submit"
+                className="bg-[var(--accent-primary)] text-white text-xs font-semibold px-5 py-2.5 rounded-[6px] inline-flex items-center gap-1.5"
+              >
+                {isFree ? 'Enroll Free' : 'Enroll Now'} →
+              </button>
+            </form>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
