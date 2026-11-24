@@ -31,6 +31,7 @@ export async function initializeMelapaysPayment(params: {
       tx_ref: params.txRef,
       callback_url: params.callbackUrl,
       return_url: params.returnUrl,
+      session_expired: 86400, // 24 hours
     }),
   });
 
