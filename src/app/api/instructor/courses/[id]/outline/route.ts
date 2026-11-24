@@ -70,6 +70,7 @@ export async function PUT(
           position: number;
           isPreview?: boolean;
           videoRef?: string;
+          videoProvider?: string;
           content?: string;
           durationSeconds?: number;
         }>;
@@ -121,6 +122,11 @@ export async function PUT(
         }
 
         for (const l of m.lessons) {
+          const vProvider =
+            l.videoProvider === 'bunny' || l.videoProvider === 'mux' || l.videoProvider === 'youtube'
+              ? (l.videoProvider as any)
+              : null;
+
           if (l.id && existingLessons.some((el) => el.id === l.id)) {
             await tx.lesson.update({
               where: { id: l.id },
@@ -130,6 +136,7 @@ export async function PUT(
                 position: l.position,
                 isPreview: !!l.isPreview,
                 videoRef: l.videoRef ?? null,
+                videoProvider: vProvider,
                 content: l.content ?? null,
                 durationSeconds: l.durationSeconds ?? null,
               },
@@ -143,6 +150,7 @@ export async function PUT(
                 position: l.position,
                 isPreview: !!l.isPreview,
                 videoRef: l.videoRef ?? null,
+                videoProvider: vProvider,
                 content: l.content ?? null,
                 durationSeconds: l.durationSeconds ?? null,
               },

@@ -14,6 +14,7 @@ const publicPaths = [
   '/api/certificates',
   '/api/webhooks',
   '/api/health',
+  '/uploads',
 ];
 
 export function middleware(req: NextRequest) {
@@ -40,5 +41,5 @@ export function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|images|api/auth).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|images|uploads|api/auth).*)'],
 };

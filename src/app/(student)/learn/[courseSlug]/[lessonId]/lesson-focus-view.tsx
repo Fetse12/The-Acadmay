@@ -211,29 +211,61 @@ export function LessonFocusView({
             <div className="lg:col-span-8 space-y-5">
               {/* Responsive Video Container */}
               <div className="aspect-video w-full rounded-[8px] overflow-hidden bg-black border border-white/10 shadow-2xl relative">
-                {currentLesson.type === 'video' ? (
-                  currentLesson.videoRef && currentLesson.videoRef.startsWith('http') ? (
-                    <video
-                      src={currentLesson.videoRef}
-                      controls
-                      autoPlay={false}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : currentLesson.videoProvider === 'youtube' || !currentLesson.videoRef ? (
+                {currentLesson.type === 'video' ? (() => {
+                  const ref = currentLesson.videoRef || '';
+                  const isDirectVideo =
+                    ref.startsWith('/') ||
+                    ref.endsWith('.mp4') ||
+                    ref.endsWith('.webm') ||
+                    ref.endsWith('.mov') ||
+                    ref.includes('/uploads/');
+                  const isBunny =
+                    currentLesson.videoProvider === 'bunny' ||
+                    ref.includes('mediadelivery.net') ||
+                    ref.includes('bunny');
+
+                  if (isDirectVideo) {
+                    return (
+                      <video
+                        src={ref}
+                        controls
+                        autoPlay={false}
+                        className="w-full h-full object-contain bg-black"
+                      />
+                    );
+                  }
+
+                  if (isBunny) {
+                    const embedUrl = ref.startsWith('http')
+                      ? ref
+                      : `https://iframe.mediadelivery.net/embed/${ref}`;
+                    return (
+                      <iframe
+                        src={embedUrl}
+                        className="w-full h-full border-0"
+                        allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture;"
+                        allowFullScreen
+                      />
+                    );
+                  }
+
+                  // YouTube (accepts full URL or 11-char ID)
+                  let yId = ref || 'dQw4w9WgXcQ';
+                  if (ref.includes('v=')) {
+                    yId = ref.split('v=')[1]?.split('&')[0] || yId;
+                  } else if (ref.includes('youtu.be/')) {
+                    yId = ref.split('youtu.be/')[1]?.split('?')[0] || yId;
+                  }
+
+                  return (
                     <iframe
-                      src={`https://www.youtube-nocookie.com/embed/${currentLesson.videoRef || 'dQw4w9WgXcQ'}?rel=0&modestbranding=1`}
-                      className="w-full h-full"
+                      src={`https://www.youtube-nocookie.com/embed/${yId}?rel=0&modestbranding=1`}
+                      className="w-full h-full border-0"
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
                     />
-                  ) : (
-                    <video
-                      src={currentLesson.videoRef}
-                      controls
-                      className="w-full h-full object-cover"
-                    />
-                  )
-                ) : (
+                  );
+                })() : (
                   <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center space-y-3 bg-[#111C35]">
                     {currentLesson.type === 'quiz' ? (
                       <HelpCircle className="w-12 h-12 text-[var(--sand)] opacity-80" />
