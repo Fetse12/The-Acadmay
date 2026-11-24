@@ -279,14 +279,14 @@ export default async function CourseDetailPage({ params }: PageProps) {
                 {enrollment ? (
                   <Link
                     href={`/learn/${course.slug}/${course.modules[0]?.lessons[0]?.id || ''}`}
-                    className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150"
+                    className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150 no-underline"
                   >
                     Continue Study Workspace
                     <ArrowRight className="w-4 h-4" />
                   </Link>
-                ) : (
+                ) : isFree ? (
                   <form
-                    action={`/api/courses/${course.id}/enroll`}
+                    action={`/api/courses/${course.slug}/enroll`}
                     method="POST"
                     className="w-full"
                   >
@@ -294,10 +294,18 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       type="submit"
                       className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150 shadow-sm"
                     >
-                      {isFree ? 'Enroll in Course' : 'Proceed to Checkout'}
+                      Enroll in Course (Free)
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </form>
+                ) : (
+                  <Link
+                    href={`/checkout/${course.slug}`}
+                    className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150 shadow-sm no-underline"
+                  >
+                    Proceed to Checkout
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
                 )}
               </div>
 

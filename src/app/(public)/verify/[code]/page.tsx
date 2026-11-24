@@ -1,8 +1,8 @@
 import { verifyCertificate } from '@/modules/certification';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
-import { Award, CheckCircle2, AlertOctagon, Search } from 'lucide-react';
+import { Award, CheckCircle2, AlertOctagon } from 'lucide-react';
+import { CertificateLookupForm } from '../lookup-form';
 
 export const metadata: Metadata = {
   title: 'Certificate Verification Registry | Timhirt Academy',
@@ -31,14 +31,6 @@ export default async function VerifyCertificatePage({ params }: PageProps) {
         },
       }
     : await verifyCertificate(code).catch(() => ({ valid: false, certificate: null }));
-
-  async function handleLookup(formData: FormData) {
-    'use server';
-    const inputCode = formData.get('lookupCode')?.toString().trim();
-    if (inputCode) {
-      redirect(`/verify/${encodeURIComponent(inputCode)}`);
-    }
-  }
 
   const certificate = result.valid ? result.certificate : null;
   const instructorName = certificate?.course?.instructor?.name || 'Faculty Member';
@@ -140,27 +132,8 @@ export default async function VerifyCertificatePage({ params }: PageProps) {
           </div>
         )}
 
-        {/* Manual Lookup Form using Server Action */}
-        <div className="bg-[var(--bg)] border border-[var(--line)] rounded-[8px] p-5 shadow-subtle">
-          <form action={handleLookup} className="flex items-center gap-3">
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--mut)]" />
-              <input
-                type="text"
-                name="lookupCode"
-                placeholder="Enter 12-character code (e.g. ACAD-2026-ETH9821)"
-                required
-                className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-[4px] pl-9 pr-3 py-2.5 text-xs font-mono uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--mut)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-4 py-2.5 rounded-[4px] transition-colors"
-            >
-              Verify Code
-            </button>
-          </form>
-        </div>
+        {/* Manual Lookup Form */}
+        <CertificateLookupForm defaultCode={code} />
       </div>
     </div>
   );

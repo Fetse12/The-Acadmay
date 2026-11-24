@@ -53,7 +53,7 @@ const FALLBACK_COURSES: any[] = [
   {
     id: 'demo-course-wdf',
     title: 'Web Design Foundations',
-    titleAmharic: 'የድር ዲዛይን መሠረቶች',
+    titleAmharic: 'የድር ንድፍ መሠረቶች',
     slug: 'web-design-foundations',
     subtitle: 'From visual design principles to modern responsive HTML, CSS, and modern UI implementation',
     description: 'Learn to design and build accessible, fast-loading, beautiful digital interfaces for modern desktop and mobile browsers.',
