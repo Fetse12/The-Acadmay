@@ -348,15 +348,22 @@ export default async function CourseDetailPage({ params }: PageProps) {
             >
               Continue Study →
             </Link>
-          ) : (
+          ) : isFree ? (
             <form action={`/api/courses/${course.id}/enroll`} method="POST">
               <button
                 type="submit"
                 className="bg-[var(--accent-primary)] text-white text-xs font-semibold px-5 py-2.5 rounded-[6px] inline-flex items-center gap-1.5"
               >
-                {isFree ? 'Enroll Free' : 'Enroll Now'} →
+                Enroll Free →
               </button>
             </form>
+          ) : (
+            <Link
+              href={`/checkout/${course.slug}`}
+              className="bg-[var(--accent-primary)] text-white text-xs font-semibold px-5 py-2.5 rounded-[6px] inline-flex items-center gap-1.5"
+            >
+              Proceed to Checkout →
+            </Link>
           )}
         </div>
       </div>

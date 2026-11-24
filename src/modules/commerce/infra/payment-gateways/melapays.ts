@@ -37,12 +37,13 @@ export async function initializeMelapaysPayment(params: {
 
   const data = await response.json();
 
-  if (data.status !== 'success') {
+  const isSuccess = data.success === true || data.status === 'success';
+  if (!isSuccess) {
     throw new Error(data.message || 'Melapays initialization failed');
   }
 
   const checkoutUrl: string =
-    data.data?.payment_url || data.data?.checkout_url || data.payment_url;
+    data.data?.checkout_url || data.data?.payment_url || data.checkout_url || data.payment_url;
 
   if (!checkoutUrl) {
     throw new Error('Melapays did not return a checkout URL');
