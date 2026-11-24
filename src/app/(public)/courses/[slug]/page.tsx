@@ -2,7 +2,7 @@ import { getCourseBySlug } from '@/modules/catalog';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { checkEnrollment } from '@/modules/enrollment';
 import { formatMoney } from '@/lib/utils';
 import { CheckCircle2, Video, FileText, HelpCircle, Lock, ShieldCheck, ArrowRight, Award } from 'lucide-react';
@@ -32,11 +32,16 @@ export default async function CourseDetailPage({ params }: PageProps) {
   const course = await getCourseBySlug(slug);
   if (!course) notFound();
 
-  const session = await auth();
-  const enrollmentResult = session?.user?.id
-    ? await checkEnrollment(session.user.id, course.id)
-    : null;
-  const enrollment = enrollmentResult?.enrollment ?? null;
+  const currentUser = await getCurrentUser();
+  let enrollment = null;
+  if (currentUser?.id) {
+    try {
+      const enrollmentResult = await checkEnrollment(currentUser.id, course.id);
+      enrollment = enrollmentResult?.enrollment ?? null;
+    } catch {
+      enrollment = null;
+    }
+  }
 
   const totalLessons = (course.modules || []).reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0);
   const totalDurationSeconds = (course.modules || []).reduce(

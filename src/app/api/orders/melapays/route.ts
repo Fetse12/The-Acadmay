@@ -1,16 +1,31 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { initializeMelapaysPayment } from '@/modules/commerce/infra/payment-gateways/melapays';
 import { nanoid } from 'nanoid';
 
 export const dynamic = 'force-dynamic';
 
+function resolveOrigin(request: Request): string {
+  const fwdHost = request.headers.get('x-forwarded-host');
+  const host = fwdHost || request.headers.get('host');
+  const proto =
+    request.headers.get('x-forwarded-proto') ||
+    (host && host.includes('localhost') ? 'http' : 'https');
+
+  if (host) return `${proto}://${host}`;
+  return process.env.NEXTAUTH_URL || process.env.APP_URL || 'http://localhost:3000';
+}
+
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    const userId = session?.user?.id || 'demo-student-id';
-    const userEmail = session?.user?.email || 'student@academy.com';
+    const currentUser = await getCurrentUser();
+    if (!currentUser?.id) {
+      return NextResponse.json(
+        { error: 'Please sign in before proceeding to payment.' },
+        { status: 401 }
+      );
+    }
 
     const body = await request.json();
     const { courseSlug, couponCode } = body;
@@ -19,20 +34,39 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'courseSlug is required' }, { status: 400 });
     }
 
-    let course: any = null;
-    try {
-      course = await db.course.findFirst({
-        where: {
-          OR: [{ slug: courseSlug }, { id: courseSlug }],
-          deletedAt: null,
+    // Ensure real user row exists in Postgres (supports demo users too)
+    let dbUser = await db.user.findUnique({ where: { id: currentUser.id } });
+    if (!dbUser && currentUser.email) {
+      dbUser = await db.user.findUnique({ where: { email: currentUser.email } });
+    }
+    if (!dbUser) {
+      dbUser = await db.user.create({
+        data: {
+          id: currentUser.id,
+          email: currentUser.email || `${currentUser.id}@academy.com`,
+          name: currentUser.name || 'Student',
+          role: 'student',
+          status: 'active',
         },
       });
-    } catch {
-      // Offline fallback – continue with demo values
     }
 
-    const courseId = course?.id || 'demo-course-sba';
-    let amountMinor = course?.priceMinor || 120000; // 1,200 ETB default
+    // Look up course in Postgres
+    let course = await db.course.findFirst({
+      where: {
+        OR: [{ slug: courseSlug }, { id: courseSlug }],
+        deletedAt: null,
+      },
+    });
+
+    if (!course) {
+      return NextResponse.json(
+        { error: 'Course record was not found in database. Please refresh and try again.' },
+        { status: 404 }
+      );
+    }
+
+    let amountMinor = course.priceMinor || 120000;
 
     // Coupon discounts
     if (couponCode) {
@@ -46,39 +80,39 @@ export async function POST(request: Request) {
 
     const txRef = `MLP-${nanoid(12).toUpperCase()}`;
 
-    // Create pending order in DB
-    let order: any = null;
-    try {
-      order = await db.order.create({
-        data: {
-          userId,
-          courseId,
-          txRef,
-          amountMinor,
-          currency: 'ETB',
-          status: 'pending',
-          payment: {
-            create: {
-              provider: 'melapays',
-              providerRef: txRef,
-              status: 'pending',
-              rawPayload: { initiatedAt: new Date().toISOString() },
+    // Persist pending order + payment in database
+    const order = await db.order.create({
+      data: {
+        userId: dbUser.id,
+        courseId: course.id,
+        txRef,
+        amountMinor,
+        currency: course.currency || 'ETB',
+        status: 'pending',
+        payment: {
+          create: {
+            provider: 'melapays',
+            providerRef: txRef,
+            status: 'pending',
+            rawPayload: {
+              initiatedAt: new Date().toISOString(),
+              courseSlug: course.slug,
+              userEmail: dbUser.email,
             },
           },
         },
-      });
-    } catch (e: any) {
-      console.warn('DB write failed, continuing with demo order:', e?.message);
-    }
+      },
+    });
 
-    const appUrl = process.env.NEXTAUTH_URL || process.env.APP_URL || 'http://localhost:3000';
+    const appUrl = resolveOrigin(request);
 
     const result = await initializeMelapaysPayment({
       amount: amountMinor,
-      currency: 'ETB',
+      currency: course.currency || 'ETB',
       txRef,
       callbackUrl: `${appUrl}/api/webhooks/melapays`,
-      returnUrl: `${appUrl}/checkout/${courseSlug}?payment_status=success&tx_ref=${txRef}`,
+      returnUrl: `${appUrl}/checkout/${course.slug}?payment_status=success&tx_ref=${txRef}`,
+      baseUrl: appUrl,
     });
 
     return NextResponse.json({
@@ -86,12 +120,13 @@ export async function POST(request: Request) {
       checkoutUrl: result.checkoutUrl,
       txRef,
       mock: result.mock,
-      orderId: order?.id || `ord-${Date.now()}`,
+      orderId: order.id,
     });
   } catch (error: any) {
+    console.error('Melapays checkout error:', error);
     return NextResponse.json(
       { error: error.message || 'Melapays checkout initialization failed' },
-      { status: 500 },
+      { status: 500 }
     );
   }
 }

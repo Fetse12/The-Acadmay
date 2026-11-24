@@ -1,6 +1,7 @@
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
+import { SignOutButton } from '@/components/auth/sign-out-button';
 import {
   LayoutDashboard,
   Users,
@@ -13,9 +14,9 @@ import {
 } from 'lucide-react';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
-  if (!session) redirect('/login');
-  const role = (session.user as { role?: string }).role ?? '';
+  const user = await getCurrentUser();
+  if (!user) redirect('/login');
+  const role = user.role ?? '';
   if (role !== 'admin') redirect('/dashboard');
 
   const navItems = [
@@ -63,15 +64,23 @@ export default async function AdminLayout({ children }: { children: React.ReactN
         </div>
 
         {/* User Info */}
-        <div className="p-4 border-t border-zinc-800 bg-[#121214] text-xs font-mono">
-          <p className="font-medium text-white truncate">{session.user.name}</p>
-          <p className="text-[10px] text-zinc-400 truncate">{session.user.email}</p>
+        <div className="p-4 border-t border-zinc-800 bg-[#121214] text-xs font-mono space-y-2">
+          <div>
+            <p className="font-medium text-white truncate">{user.name}</p>
+            <p className="text-[10px] text-zinc-400 truncate">{user.email}</p>
+          </div>
           <Link
             href="/dashboard"
-            className="text-[11px] text-teal-400 hover:underline block mt-2"
+            className="text-[11px] text-teal-400 hover:underline block"
           >
             ← Return to Workspace
           </Link>
+          <div className="pt-2 border-t border-zinc-800">
+            <SignOutButton
+              variant="sidebar"
+              className="w-full flex items-center gap-2 px-2 py-1.5 rounded text-xs font-mono text-red-400 hover:bg-zinc-800 transition-colors text-left"
+            />
+          </div>
         </div>
       </aside>
 

@@ -15,8 +15,11 @@ const envSchema = z.object({
   AUTH_GOOGLE_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
   PAYMENT_PROVIDER: z.preprocess(
     emptyToUndefined,
-    z.enum(['chapa', 'telebirr', 'stripe']).default('chapa')
+    z.enum(['melapays', 'chapa', 'telebirr', 'stripe']).default('melapays')
   ),
+  MELAPAYS_SECRET_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
+  MELAPAYS_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
+  NEXT_PUBLIC_MELAPAYS_PUBLISHABLE_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   CHAPA_SECRET_KEY: z.preprocess(emptyToUndefined, z.string().optional()),
   CHAPA_WEBHOOK_SECRET: z.preprocess(emptyToUndefined, z.string().optional()),
   R2_ACCOUNT_ID: z.preprocess(emptyToUndefined, z.string().optional()),

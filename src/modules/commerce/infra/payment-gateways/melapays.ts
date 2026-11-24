@@ -1,20 +1,21 @@
-import { env } from '@/lib/env';
+import { db } from '@/lib/db';
 
 const MELAPAYS_BASE = 'https://melapays.com';
 
 export async function initializeMelapaysPayment(params: {
-  amount: number;      // amount in minor units (cents / santim). We convert to major.
-  currency: string;    // 'ETB'
+  amount: number; // amount in minor units (cents / santim)
+  currency: string; // 'ETB'
   txRef: string;
-  callbackUrl: string; // webhook URL – fires when payment completes
-  returnUrl: string;   // browser redirect after payment
+  callbackUrl: string; // webhook URL
+  returnUrl: string;
+  baseUrl?: string;
 }) {
   const secretKey = process.env.MELAPAYS_SECRET_KEY;
 
-  // --- Mock / sandbox fallback when no key is configured ---
   if (!secretKey) {
+    const base = params.baseUrl || process.env.NEXTAUTH_URL || process.env.APP_URL || 'http://localhost:3000';
     return {
-      checkoutUrl: `${process.env.NEXTAUTH_URL || 'http://localhost:3000'}/mock-checkout?tx_ref=${params.txRef}&gateway=melapays`,
+      checkoutUrl: `${base}/mock-checkout?tx_ref=${params.txRef}&gateway=melapays`,
       mock: true,
     };
   }
@@ -24,9 +25,10 @@ export async function initializeMelapaysPayment(params: {
     headers: {
       Authorization: `Bearer ${secretKey}`,
       'Content-Type': 'application/json',
+      Accept: 'application/json',
     },
     body: JSON.stringify({
-      amount: (params.amount / 100).toString(), // convert santim → birr
+      amount: (params.amount / 100).toString(), // convert santim -> birr
       currency: params.currency,
       tx_ref: params.txRef,
       callback_url: params.callbackUrl,
@@ -52,28 +54,149 @@ export async function initializeMelapaysPayment(params: {
   return { checkoutUrl, mock: false };
 }
 
+/** Query Melapays verify endpoint directly for authoritative transaction state */
+export async function verifyMelapaysPayment(txRef: string): Promise<{
+  paid: boolean;
+  status: string;
+  melaReference?: string | null;
+  raw?: any;
+}> {
+  const secretKey = process.env.MELAPAYS_SECRET_KEY;
+  if (!secretKey) {
+    return { paid: false, status: 'pending' };
+  }
+
+  try {
+    const response = await fetch(
+      `${MELAPAYS_BASE}/api/v1/payment/verify/${encodeURIComponent(txRef)}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${secretKey}`,
+          Accept: 'application/json',
+        },
+        cache: 'no-store',
+      }
+    );
+
+    if (!response.ok) {
+      return { paid: false, status: 'pending' };
+    }
+
+    const body = await response.json();
+    const data = body?.data ?? body;
+    const status = String(data?.status || 'pending').toLowerCase();
+    const paid =
+      ['paid', 'completed', 'success', 'succeeded'].includes(status) ||
+      Boolean(data?.paid_at);
+
+    return {
+      paid,
+      status,
+      melaReference: data?.mela_reference || data?.transaction_id || null,
+      raw: body,
+    };
+  } catch {
+    return { paid: false, status: 'error' };
+  }
+}
+
 /** Verify an HMAC-SHA256 webhook signature from Melapays */
 export async function verifyMelapaysWebhook(
   rawBody: string,
-  signature: string | null,
+  signature: string | null
 ): Promise<boolean> {
   const secret = process.env.MELAPAYS_WEBHOOK_SECRET;
-  if (!secret || !signature) return !secret; // allow if no secret configured (dev)
+  if (!secret) return true; // No webhook secret configured
+  if (!signature) return false;
 
   const encoder = new TextEncoder();
-  const keyData = encoder.encode(secret);
-  const bodyData = encoder.encode(rawBody);
-
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    keyData,
+    encoder.encode(secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
-    ['sign'],
+    ['sign']
   );
 
-  const sigBuffer = await crypto.subtle.sign('HMAC', cryptoKey, bodyData);
+  const sigBuffer = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(rawBody));
   const expected = Buffer.from(sigBuffer).toString('hex');
 
-  return expected === signature;
+  return expected === signature || expected === signature.replace(/^sha256=/i, '');
+}
+
+/** Idempotently mark order paid, verify payment, and activate student enrollment */
+export async function fulfillPaidOrder(params: {
+  txRef: string;
+  provider?: string;
+  providerRef?: string | null;
+  rawPayload?: any;
+}) {
+  const order = await db.order.findUnique({
+    where: { txRef: params.txRef },
+    include: {
+      course: {
+        include: {
+          modules: {
+            orderBy: { position: 'asc' },
+            include: { lessons: { orderBy: { position: 'asc' }, select: { id: true } } },
+          },
+        },
+      },
+    },
+  });
+
+  if (!order) return null;
+
+  await db.$transaction(async (tx) => {
+    if (order.status !== 'paid') {
+      await tx.order.update({
+        where: { id: order.id },
+        data: { status: 'paid' },
+      });
+    }
+
+    await tx.payment.upsert({
+      where: { orderId: order.id },
+      create: {
+        orderId: order.id,
+        provider: params.provider || 'melapays',
+        providerRef: params.providerRef || params.txRef,
+        rawPayload: params.rawPayload || { verifiedVia: 'melapays' },
+        status: 'verified',
+        verifiedAt: new Date(),
+      },
+      update: {
+        status: 'verified',
+        verifiedAt: new Date(),
+        ...(params.providerRef ? { providerRef: params.providerRef } : {}),
+        ...(params.rawPayload ? { rawPayload: params.rawPayload } : {}),
+      },
+    });
+
+    await tx.enrollment.upsert({
+      where: {
+        userId_courseId: { userId: order.userId, courseId: order.courseId },
+      },
+      create: {
+        userId: order.userId,
+        courseId: order.courseId,
+        status: 'active',
+        source: 'purchase',
+        orderId: order.id,
+        progressPercent: 0,
+      },
+      update: {
+        status: 'active',
+        orderId: order.id,
+      },
+    });
+  });
+
+  const firstLessonId = order.course?.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
+  return {
+    order,
+    courseSlug: order.course?.slug,
+    firstLessonId,
+  };
 }

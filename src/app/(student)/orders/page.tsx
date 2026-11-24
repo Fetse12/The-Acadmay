@@ -1,26 +1,92 @@
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
+import {
+  verifyMelapaysPayment,
+  fulfillPaidOrder,
+} from '@/modules/commerce/infra/payment-gateways/melapays';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { CreditCard, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
+export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Order History | The Academy' };
 
 export default async function OrdersPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect('/login');
+  const user = await getCurrentUser();
+  if (!user?.id) redirect('/login?callbackUrl=/orders');
+
+  // Resolve real user ID in DB if user signed in via cookie/email
+  let resolvedUserId = user.id;
+  try {
+    const dbUser = user.email
+      ? await db.user.findUnique({ where: { email: user.email }, select: { id: true } })
+      : null;
+    if (dbUser?.id) resolvedUserId = dbUser.id;
+  } catch {
+    // fallback
+  }
 
   let orders: any[] = [];
   try {
     orders = await db.order.findMany({
-      where: { userId: session.user.id },
+      where: { userId: resolvedUserId },
       include: {
-        course: { select: { title: true, slug: true } },
+        course: {
+          select: {
+            title: true,
+            slug: true,
+            modules: {
+              orderBy: { position: 'asc' },
+              include: { lessons: { orderBy: { position: 'asc' }, select: { id: true } } },
+            },
+          },
+        },
         payment: true,
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    // Reconcile any pending Melapays transactions directly with Melapays verify API
+    const pendingMelapays = orders.filter(
+      (o) => o.status === 'pending' && o.payment?.provider === 'melapays'
+    );
+
+    if (pendingMelapays.length > 0) {
+      let updatedAny = false;
+      for (const pendingOrder of pendingMelapays.slice(0, 5)) {
+        const res = await verifyMelapaysPayment(pendingOrder.txRef);
+        if (res.paid) {
+          await fulfillPaidOrder({
+            txRef: pendingOrder.txRef,
+            provider: 'melapays',
+            providerRef: res.melaReference || pendingOrder.txRef,
+            rawPayload: res.raw,
+          });
+          updatedAny = true;
+        }
+      }
+
+      if (updatedAny) {
+        orders = await db.order.findMany({
+          where: { userId: resolvedUserId },
+          include: {
+            course: {
+              select: {
+                title: true,
+                slug: true,
+                modules: {
+                  orderBy: { position: 'asc' },
+                  include: { lessons: { orderBy: { position: 'asc' }, select: { id: true } } },
+                },
+              },
+            },
+            payment: true,
+          },
+          orderBy: { createdAt: 'desc' },
+        });
+      }
+    }
   } catch {
     // Database fallback
   }
@@ -31,10 +97,10 @@ export default async function OrdersPage() {
         <div className="border-b border-[var(--border-default)] pb-4">
           <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[var(--bg-muted)] border border-[var(--border-default)] text-xs font-mono text-[var(--text-secondary)] mb-2">
             <CreditCard className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
-            Billing & Invoices
+            Billing &amp; Invoices
           </div>
           <h1 className="font-heading text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Tuition & Transaction History ({orders.length})
+            Tuition &amp; Transaction History ({orders.length})
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1">
             Receipts and payment confirmations for enrolled tracks.
@@ -58,7 +124,7 @@ export default async function OrdersPage() {
             </Link>
           </div>
         ) : (
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] overflow-hidden shadow-sm">
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] overflow-x-auto shadow-sm">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-[var(--bg-muted)] border-b border-[var(--border-default)] text-[10px] font-mono uppercase text-[var(--text-secondary)]">
@@ -73,6 +139,7 @@ export default async function OrdersPage() {
               <tbody className="divide-y divide-[var(--border-default)] text-xs">
                 {orders.map((order) => {
                   const receiptUrl = (order.payment?.rawPayload as any)?.receiptUrl;
+                  const firstLessonId = order.course?.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
                   return (
                     <tr key={order.id} className="hover:bg-[var(--bg-canvas)] transition-colors">
                       <td className="py-3.5 px-4 font-medium text-[var(--text-primary)]">
@@ -119,13 +186,18 @@ export default async function OrdersPage() {
                       <td className="py-3.5 px-4">
                         {order.status === 'paid' ? (
                           <Link
-                            href={`/learn/${order.course.slug}/lesson-1`}
+                            href={`/learn/${order.course.slug}/${firstLessonId}`}
                             className="bg-[var(--brand)] text-white text-[11px] font-semibold px-3 py-1.5 rounded no-underline inline-block hover:bg-[var(--brand-hover)]"
                           >
                             Study
                           </Link>
                         ) : (
-                          <span className="text-[11px] text-[var(--mut)]">In Review</span>
+                          <Link
+                            href={`/checkout/${order.course.slug}?tx_ref=${order.txRef}`}
+                            className="text-[11px] font-semibold text-[var(--brand)] hover:underline"
+                          >
+                            Verify / Complete
+                          </Link>
                         )}
                       </td>
                     </tr>

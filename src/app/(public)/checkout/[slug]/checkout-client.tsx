@@ -18,6 +18,9 @@ import {
   FileText,
   AlertCircle,
   Tag,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
 } from 'lucide-react';
 
 interface CourseCheckoutProps {
@@ -47,30 +50,6 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
   const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<'melapays' | 'bank'>('melapays');
 
-  // Handle return from payment gateway (Melapays / sandbox)
-  useEffect(() => {
-    const paymentStatus = searchParams.get('payment_status');
-    const returnTxRef = searchParams.get('tx_ref');
-
-    if (paymentStatus === 'success' && returnTxRef) {
-      setSuccessData({
-        orderTxRef: returnTxRef,
-        autoApproved: true,
-        courseSlug: course.slug,
-      });
-
-      // Confirm order and activate enrollment in database
-      fetch('/api/orders/confirm', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          txRef: returnTxRef,
-          courseSlug: course.slug,
-        }),
-      }).catch((e) => console.warn('Auto confirmation warning:', e));
-    }
-  }, [searchParams, course.slug]);
-
   // Coupon state
   const [couponInput, setCouponInput] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
@@ -86,13 +65,77 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
 
   // Submission state
   const [submitting, setSubmitting] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [pendingMelapays, setPendingMelapays] = useState<{
+    txRef: string;
+    checkoutUrl: string;
+  } | null>(null);
   const [successData, setSuccessData] = useState<{
     orderTxRef?: string;
     receiptUrl?: string;
     autoApproved?: boolean;
     courseSlug: string;
+    firstLessonId?: string;
   } | null>(null);
+
+  const checkMelapaysOrderStatus = async (orderTxRef: string, isManual = false) => {
+    if (isManual) setCheckingStatus(true);
+    try {
+      const res = await fetch(`/api/orders/melapays/status?txRef=${encodeURIComponent(orderTxRef)}`, {
+        cache: 'no-store',
+      });
+      const data = await res.json();
+      if (data.paid) {
+        setPendingMelapays(null);
+        setSuccessData({
+          orderTxRef,
+          autoApproved: true,
+          courseSlug: data.courseSlug || course.slug,
+          firstLessonId: data.firstLessonId,
+        });
+        setTimeout(() => {
+          window.location.href = `/dashboard?enrolled=${encodeURIComponent(data.courseSlug || course.slug)}`;
+        }, 1800);
+        return true;
+      } else if (isManual) {
+        setErrorMsg(`Payment status is currently "${data.status || 'pending'}". Finish completing payment in Melapays, then click Verify again.`);
+      }
+    } catch {
+      if (isManual) {
+        setErrorMsg('Unable to check payment status right now. Please try again in a moment.');
+      }
+    } finally {
+      if (isManual) setCheckingStatus(false);
+    }
+    return false;
+  };
+
+  // If URL already has ?tx_ref= (e.g. returning from order history or redirect), resume status verification
+  useEffect(() => {
+    const paymentStatus = searchParams.get('payment_status');
+    const returnTxRef = searchParams.get('tx_ref');
+
+    if (returnTxRef) {
+      checkMelapaysOrderStatus(returnTxRef);
+    } else if (paymentStatus === 'success') {
+      setSuccessData({
+        autoApproved: true,
+        courseSlug: course.slug,
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams, course.slug]);
+
+  // Automatically poll Melapays verification every 2.5 seconds while waiting
+  useEffect(() => {
+    if (!pendingMelapays?.txRef) return;
+    const interval = setInterval(() => {
+      checkMelapaysOrderStatus(pendingMelapays.txRef);
+    }, 2500);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingMelapays?.txRef]);
 
   // Pricing calculations
   const basePriceMinor = course.priceMinor;
@@ -139,6 +182,11 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
 
   // Trigger Melapays instant checkout
   const handleMelapaysCheckout = async () => {
+    if (!currentUser?.email) {
+      window.location.href = `/login?callbackUrl=${encodeURIComponent(`/checkout/${course.slug}`)}`;
+      return;
+    }
+
     setSubmitting(true);
     setErrorMsg('');
     try {
@@ -151,11 +199,21 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
         }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        window.location.href = `/login?callbackUrl=${encodeURIComponent(`/checkout/${course.slug}`)}`;
+        return;
+      }
       if (!res.ok || data.error) {
         throw new Error(data.error || 'Failed to initialize Melapays gateway');
       }
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
+      if (data.checkoutUrl && data.txRef) {
+        // Open Melapays in new tab so user isn't stranded on Melapays' "Payment Complete" screen
+        window.open(data.checkoutUrl, '_blank', 'noopener,noreferrer');
+        setPendingMelapays({
+          txRef: data.txRef,
+          checkoutUrl: data.checkoutUrl,
+        });
+        setSubmitting(false);
       }
     } catch (err: any) {
       setErrorMsg(err.message || 'Payment service error. Please try bank receipt upload.');
@@ -237,6 +295,97 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
     );
   }
 
+  // Waiting for Melapays payment confirmation screen
+  if (pendingMelapays) {
+    return (
+      <div className="min-h-screen bg-[var(--sand)] py-16 px-6">
+        <div className="max-w-lg mx-auto bg-[var(--bg)] border-2 border-[var(--sand-2)] rounded-xl p-8 text-center space-y-6 shadow-featured">
+          <div className="w-14 h-14 rounded-full bg-[var(--sand)] text-[var(--brand)] flex items-center justify-center mx-auto border border-[var(--sand-2)]">
+            <Loader2 className="w-7 h-7 animate-spin" />
+          </div>
+
+          <div className="space-y-2">
+            <span className="text-[10px] font-mono uppercase tracking-widest text-[var(--slate)] font-bold">
+              Awaiting Payment Confirmation
+            </span>
+            <h1 className="font-heading text-2xl sm:text-3xl font-extrabold text-[var(--brand)]">
+              Complete Payment in Melapays
+            </h1>
+            <p className="text-xs text-[var(--mut)] leading-relaxed max-w-sm mx-auto">
+              Finish approving <strong className="text-[var(--ink)]">{formattedPrice} ETB</strong> in the Melapays tab. As soon as Melapays confirms, we will unlock <strong className="text-[var(--ink)]">{course.title}</strong> and send you straight to your dashboard.
+            </p>
+          </div>
+
+          <div className="bg-[var(--sand)] border border-[var(--sand-2)] rounded-lg p-4 text-xs font-mono space-y-2 text-left">
+            <div className="flex justify-between">
+              <span className="text-[var(--mut)]">Order Reference:</span>
+              <span className="font-bold text-[var(--brand)]">{pendingMelapays.txRef}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-[var(--mut)]">Amount:</span>
+              <span className="font-bold text-[var(--ink)]">{formattedPrice} ETB</span>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-[var(--mut)]">Auto-sync:</span>
+              <span className="text-[var(--ok)] font-semibold flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-[var(--ok)] animate-pulse" /> Checking live...
+              </span>
+            </div>
+          </div>
+
+          {errorMsg && (
+            <div className="bg-[var(--bad-50)] border border-[var(--bad)]/30 text-[var(--bad)] px-4 py-3 rounded-lg text-xs text-left flex items-center gap-2 font-medium">
+              <AlertCircle className="w-4 h-4 flex-shrink-0" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          <div className="space-y-3 pt-1">
+            <button
+              type="button"
+              disabled={checkingStatus}
+              onClick={() => checkMelapaysOrderStatus(pendingMelapays.txRef, true)}
+              className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold py-3.5 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-60"
+            >
+              {checkingStatus ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Verifying with Melapays...
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="w-4 h-4" />
+                  I&apos;ve Completed Payment — Verify &amp; Access Course
+                </>
+              )}
+            </button>
+
+            <a
+              href={pendingMelapays.checkoutUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full bg-[var(--sand)] hover:bg-[var(--sand-2)] border border-[var(--sand-2)] text-[var(--brand)] text-xs font-semibold py-2.5 rounded-lg flex items-center justify-center gap-2 transition-colors no-underline"
+            >
+              <span>Open / Re-open Melapays Checkout Tab</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPendingMelapays(null);
+                setErrorMsg('');
+              }}
+              className="text-xs text-[var(--mut)] hover:text-[var(--brand)] underline pt-1"
+            >
+              Cancel and return to payment options
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Success view after payment or receipt submission
   if (successData) {
     return (
@@ -255,7 +404,7 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
             </h1>
             <p className="text-xs text-[var(--mut)] leading-relaxed max-w-sm mx-auto">
               {successData.autoApproved
-                ? `Your payment of ${formattedPrice} ETB has been confirmed. You now have full access to ${course.title}.`
+                ? `Your payment of ${formattedPrice} ETB has been confirmed and recorded in your transaction history. Redirecting to your dashboard...`
                 : `Thank you for your order. Our finance team verifies Ethiopian bank deposits within 15–30 minutes during business hours.`}
             </p>
           </div>
@@ -280,7 +429,7 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
 
           <div className="space-y-3 pt-2">
             <Link
-              href={`/learn/${course.slug}/lesson-1`}
+              href={`/learn/${course.slug}/${successData.firstLessonId || 'lesson-1'}`}
               className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold py-3 rounded-md flex items-center justify-center gap-2 transition-colors no-underline"
             >
               Enter Study Workspace

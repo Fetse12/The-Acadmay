@@ -1,14 +1,14 @@
 import Link from 'next/link';
-import { auth } from '@/lib/auth';
-import { User, LogOut, LayoutDashboard } from 'lucide-react';
+import { getCurrentUser } from '@/lib/auth';
+import { SignOutButton } from '@/components/auth/sign-out-button';
+import { User, LayoutDashboard } from 'lucide-react';
 
 export default async function PublicLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
-  const user = session?.user;
+  const user = await getCurrentUser();
   const dashboardHref =
-    (user as any)?.role === 'instructor'
+    user?.role === 'instructor'
       ? '/instructor'
-      : (user as any)?.role === 'admin'
+      : user?.role === 'admin'
       ? '/admin'
       : '/dashboard';
 
@@ -21,7 +21,7 @@ export default async function PublicLayout({ children }: { children: React.React
             Timhirt<span className="text-[var(--slate)]">.</span>
           </Link>
 
-          <nav className="flex items-center gap-4 sm:gap-6 text-xs font-semibold">
+          <nav className="flex items-center gap-4 sm:gap-5 text-xs font-semibold">
             <Link
               href="/courses"
               className="text-[var(--ink)] hover:text-[var(--brand)] transition-colors no-underline"
@@ -36,7 +36,7 @@ export default async function PublicLayout({ children }: { children: React.React
             </Link>
 
             {user ? (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2.5 sm:gap-3">
                 <Link
                   href={dashboardHref}
                   className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-3.5 py-2 rounded-[4px] flex items-center gap-1.5 transition-colors no-underline"
@@ -44,10 +44,11 @@ export default async function PublicLayout({ children }: { children: React.React
                   <LayoutDashboard className="w-3.5 h-3.5" />
                   <span>Dashboard</span>
                 </Link>
-                <div className="hidden sm:flex items-center gap-1.5 text-xs text-[var(--slate)] font-mono">
+                <div className="hidden md:flex items-center gap-1.5 text-xs text-[var(--slate)] font-mono">
                   <User className="w-3.5 h-3.5 text-[var(--brand)]" />
                   <span className="font-bold text-[var(--ink)] truncate max-w-[120px]">{user.name || user.email}</span>
                 </div>
+                <SignOutButton variant="button" />
               </div>
             ) : (
               <div className="flex items-center gap-3 sm:gap-4">

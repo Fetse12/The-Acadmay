@@ -47,6 +47,29 @@ export function LoginFormClient() {
     window.location.href = target;
   };
 
+  const handleDemoLogin = async (
+    demoEmail: string,
+    demoPass: string,
+    role: 'student' | 'instructor' | 'admin',
+    defaultTarget: string
+  ) => {
+    setLoading(true);
+    setError('');
+    document.cookie = `demo_user_role=${role}; path=/; max-age=2592000; SameSite=Lax`;
+
+    try {
+      await signIn('credentials', {
+        email: demoEmail,
+        password: demoPass,
+        redirect: false,
+      });
+    } catch {
+      // Fallback cookie remains active
+    }
+
+    window.location.href = callbackUrl || defaultTarget;
+  };
+
   return (
     <div className="space-y-6">
       {/* One-Click Quick Demo Accounts Bar */}
@@ -62,9 +85,11 @@ export function LoginFormClient() {
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-          <a
-            href="/api/auth/demo-switch?role=student&target=/dashboard"
-            className="flex items-center gap-3 p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--brand)] transition-all text-left group shadow-subtle no-underline"
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => handleDemoLogin('student@academy.com', 'student123', 'student', '/dashboard')}
+            className="flex items-center gap-3 p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--brand)] transition-all text-left group shadow-subtle disabled:opacity-60"
           >
             <div className="w-8 h-8 rounded-[4px] bg-[var(--brand-50)] text-[var(--brand)] flex items-center justify-center flex-shrink-0">
               <GraduationCap className="w-4 h-4" />
@@ -77,11 +102,13 @@ export function LoginFormClient() {
                 Study Portal
               </div>
             </div>
-          </a>
+          </button>
 
-          <a
-            href="/api/auth/demo-switch?role=instructor&target=/instructor"
-            className="flex items-center gap-3 p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--brand)] transition-all text-left group shadow-subtle no-underline"
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => handleDemoLogin('instructor@academy.com', 'instructor123', 'instructor', '/instructor')}
+            className="flex items-center gap-3 p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--brand)] transition-all text-left group shadow-subtle disabled:opacity-60"
           >
             <div className="w-8 h-8 rounded-[4px] bg-[var(--brand-50)] text-[var(--brand)] flex items-center justify-center flex-shrink-0">
               <BookOpen className="w-4 h-4" />
@@ -94,11 +121,13 @@ export function LoginFormClient() {
                 Course Studio
               </div>
             </div>
-          </a>
+          </button>
 
-          <a
-            href="/api/auth/demo-switch?role=admin&target=/admin"
-            className="flex items-center gap-3 p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--brand)] transition-all text-left group shadow-subtle no-underline"
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => handleDemoLogin('admin@academy.com', 'admin123', 'admin', '/admin')}
+            className="flex items-center gap-3 p-3 rounded-[4px] bg-[var(--bg)] border border-[var(--line)] hover:border-[var(--brand)] transition-all text-left group shadow-subtle disabled:opacity-60"
           >
             <div className="w-8 h-8 rounded-[4px] bg-[var(--brand-50)] text-[var(--brand)] flex items-center justify-center flex-shrink-0">
               <ShieldCheck className="w-4 h-4" />
@@ -111,7 +140,7 @@ export function LoginFormClient() {
                 Operations
               </div>
             </div>
-          </a>
+          </button>
         </div>
       </div>
 

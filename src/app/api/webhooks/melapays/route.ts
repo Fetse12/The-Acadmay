@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
-import { verifyMelapaysWebhook } from '@/modules/commerce/infra/payment-gateways/melapays';
+import {
+  verifyMelapaysWebhook,
+  fulfillPaidOrder,
+} from '@/modules/commerce/infra/payment-gateways/melapays';
 import { logger } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
@@ -9,9 +11,10 @@ export async function POST(request: Request) {
   let rawBody = '';
   try {
     rawBody = await request.text();
-    const signature = request.headers.get('x-melapays-signature');
+    const signature =
+      request.headers.get('x-melapays-signature') ||
+      request.headers.get('x-signature');
 
-    // Verify webhook signature
     const valid = await verifyMelapaysWebhook(rawBody, signature);
     if (!valid) {
       logger.warn('Melapays webhook: invalid signature');
@@ -19,75 +22,55 @@ export async function POST(request: Request) {
     }
 
     const body = JSON.parse(rawBody);
-    const { event, data } = body;
+    const data = body?.data ?? body;
+    const event = String(body?.event || '').toLowerCase();
+    const status = String(data?.status || body?.status || '').toLowerCase();
 
-    logger.info('Melapays webhook received', { event, ref: data?.reference });
+    const txRef: string | undefined =
+      data?.tx_ref ||
+      data?.reference ||
+      data?.order_reference ||
+      body?.tx_ref ||
+      body?.reference;
 
-    // payment.completed or charge.success
+    const providerRef: string =
+      data?.mela_reference ||
+      data?.transaction_id ||
+      data?.melapays_transfer_id ||
+      txRef ||
+      'melapays';
+
+    logger.info('Melapays webhook received', { event, status, txRef });
+
     const isSuccess =
-      event === 'payment.completed' ||
-      event === 'charge.success' ||
-      (data?.status && ['COMPLETED', 'SUCCESS', 'success'].includes(data.status));
+      ['payment.completed', 'payment.paid', 'charge.success'].includes(event) ||
+      ['paid', 'completed', 'success', 'succeeded'].includes(status) ||
+      Boolean(data?.paid_at);
 
-    if (isSuccess) {
-      const txRef: string = data?.reference || data?.tx_ref || data?.order_reference;
-      const transactionId: string = data?.transaction_id || data?.melapays_transfer_id || txRef;
+    if (isSuccess && txRef) {
+      const fulfilled = await fulfillPaidOrder({
+        txRef,
+        provider: 'melapays',
+        providerRef,
+        rawPayload: body,
+      });
 
-      if (txRef) {
-        const order = await db.order.findUnique({ where: { txRef } }).catch(() => null);
-
-        if (order && order.status === 'pending') {
-          await db.$transaction(async (tx) => {
-            // Mark order paid
-            await tx.order.update({ where: { txRef }, data: { status: 'paid' } });
-
-            // Upsert payment record
-            await tx.payment.upsert({
-              where: { orderId: order.id },
-              create: {
-                orderId: order.id,
-                provider: 'melapays',
-                providerRef: transactionId,
-                rawPayload: body,
-                status: 'verified',
-                verifiedAt: new Date(),
-              },
-              update: {
-                status: 'verified',
-                verifiedAt: new Date(),
-                rawPayload: body,
-                providerRef: transactionId,
-              },
-            });
-
-            // Activate enrollment
-            await tx.enrollment.upsert({
-              where: {
-                userId_courseId: { userId: order.userId, courseId: order.courseId },
-              },
-              create: {
-                userId: order.userId,
-                courseId: order.courseId,
-                status: 'active',
-                source: 'purchase',
-                orderId: order.id,
-              },
-              update: { status: 'active' },
-            });
-          });
-
-          logger.info('Melapays: enrollment activated', { txRef, userId: order.userId });
-        } else if (order && order.status !== 'pending') {
-          logger.info('Melapays: order already processed, skipping', { txRef, status: order.status });
-        } else {
-          logger.warn('Melapays: order not found', { txRef });
-        }
+      if (fulfilled) {
+        logger.info('Melapays webhook: order paid & enrollment activated', {
+          txRef,
+          userId: fulfilled.order.userId,
+        });
+      } else {
+        logger.warn('Melapays webhook: order not found in DB', { txRef });
       }
     }
 
     return NextResponse.json({ received: true });
   } catch (error: any) {
-    logger.error('Melapays webhook error', { error: error.message, body: rawBody.slice(0, 500) });
+    logger.error('Melapays webhook error', {
+      error: error.message,
+      body: rawBody.slice(0, 500),
+    });
     return NextResponse.json({ error: 'Internal error' }, { status: 500 });
   }
 }

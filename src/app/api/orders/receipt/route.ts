@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { writeFile, mkdir } from 'fs/promises';
 import path from 'path';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { nanoid } from 'nanoid';
 
@@ -10,8 +10,27 @@ export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    const userId = session?.user?.id || 'demo-student-id';
+    const currentUser = await getCurrentUser();
+    if (!currentUser?.id) {
+      return NextResponse.json({ error: 'Please sign in before submitting a payment receipt.' }, { status: 401 });
+    }
+
+    let dbUser = await db.user.findUnique({ where: { id: currentUser.id } });
+    if (!dbUser && currentUser.email) {
+      dbUser = await db.user.findUnique({ where: { email: currentUser.email } });
+    }
+    if (!dbUser) {
+      dbUser = await db.user.create({
+        data: {
+          id: currentUser.id,
+          email: currentUser.email || `${currentUser.id}@academy.com`,
+          name: currentUser.name || 'Student',
+          role: 'student',
+          status: 'active',
+        },
+      });
+    }
+    const userId = dbUser.id;
 
     const formData = await request.formData();
     const file = formData.get('file') as File | null;
@@ -38,18 +57,27 @@ export async function POST(request: Request) {
       );
     }
 
-    // Save uploaded receipt to public/uploads/receipts
+    // Save uploaded receipt locally when writable; fall back safely on serverless filesystems
     const bytes = await file.arrayBuffer();
     const buffer = Buffer.from(bytes);
-    const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'receipts');
-    await mkdir(uploadDir, { recursive: true });
+    let receiptUrl = '';
+    try {
+      const uploadDir = path.join(process.cwd(), 'public', 'uploads', 'receipts');
+      await mkdir(uploadDir, { recursive: true });
 
-    const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
-    const uniqueFilename = `${Date.now()}_${cleanName}`;
-    const filePath = path.join(uploadDir, uniqueFilename);
-    await writeFile(filePath, buffer);
-
-    const receiptUrl = `/uploads/receipts/${uniqueFilename}`;
+      const cleanName = file.name.replace(/[^a-zA-Z0-9.-]/g, '_');
+      const uniqueFilename = `${Date.now()}_${cleanName}`;
+      const filePath = path.join(uploadDir, uniqueFilename);
+      await writeFile(filePath, buffer);
+      receiptUrl = `/uploads/receipts/${uniqueFilename}`;
+    } catch {
+      const mime = file.type || 'image/png';
+      if (buffer.length <= 512 * 1024) {
+        receiptUrl = `data:${mime};base64,${buffer.toString('base64')}`;
+      } else {
+        receiptUrl = `#receipt-uploaded-${file.name}`;
+      }
+    }
 
     // Lookup course
     let course: any = null;

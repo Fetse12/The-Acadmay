@@ -1,5 +1,9 @@
 import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
+import {
+  verifyMelapaysPayment,
+  fulfillPaidOrder,
+} from '@/modules/commerce/infra/payment-gateways/melapays';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -78,26 +82,67 @@ const DEMO_CERTIFICATES = [
   },
 ];
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ enrolled?: string }>;
+}) {
   const user = await getCurrentUser();
   if (!user?.id) {
     redirect('/login?callbackUrl=/dashboard');
+  }
+
+  const sp = (await searchParams) || {};
+  const justEnrolledSlug = sp.enrolled;
+
+  // Resolve real user ID in DB (supports email match if needed)
+  let resolvedUserId = user.id;
+  try {
+    const dbUser = user.email
+      ? await db.user.findUnique({ where: { email: user.email }, select: { id: true } })
+      : null;
+    if (dbUser?.id) resolvedUserId = dbUser.id;
+  } catch {
+    // fallback
   }
 
   let enrollments: any[] = [];
   let certificates: any[] = [];
 
   try {
+    // Reconcile any pending Melapays payments for this user automatically
+    const pendingOrders = await db.order.findMany({
+      where: {
+        userId: resolvedUserId,
+        status: 'pending',
+        payment: { provider: 'melapays' },
+      },
+      take: 5,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    for (const po of pendingOrders) {
+      const res = await verifyMelapaysPayment(po.txRef);
+      if (res.paid) {
+        await fulfillPaidOrder({
+          txRef: po.txRef,
+          provider: 'melapays',
+          providerRef: res.melaReference || po.txRef,
+          rawPayload: res.raw,
+        });
+      }
+    }
+
     const [dbEnrollments, dbCertificates] = await Promise.all([
       db.enrollment.findMany({
-        where: { userId: user.id, status: { in: ['active', 'completed'] } },
+        where: { userId: resolvedUserId, status: { in: ['active', 'completed'] } },
         include: {
           course: {
             include: {
               instructor: { select: { name: true } },
               modules: {
                 orderBy: { position: 'asc' },
-                include: { lessons: true },
+                include: { lessons: { orderBy: { position: 'asc' } } },
               },
             },
           },
@@ -105,7 +150,7 @@ export default async function DashboardPage() {
         orderBy: { updatedAt: 'desc' },
       }),
       db.certificate.findMany({
-        where: { userId: user.id, revokedAt: null },
+        where: { userId: resolvedUserId, revokedAt: null },
         include: { course: { select: { title: true, slug: true } } },
         orderBy: { issuedAt: 'desc' },
       }),
@@ -121,10 +166,28 @@ export default async function DashboardPage() {
 
   const activeCourse = enrollments.find((e) => e.status === 'active') || enrollments[0];
   const firstLessonId = activeCourse?.course.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
+  const inProgressCount = enrollments.filter((e) => e.status === 'active').length;
+  const completedCount = enrollments.filter((e) => e.status === 'completed').length;
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] font-body py-10 px-6">
       <div className="max-w-6xl mx-auto space-y-10">
+        {justEnrolledSlug && (
+          <div className="bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] rounded-[8px] px-5 py-4 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 text-xs font-medium">
+              <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+              <span>
+                <strong>Payment verified &amp; enrollment active!</strong> Your course has been unlocked and recorded in your transaction history.
+              </span>
+            </div>
+            <Link
+              href="/orders"
+              className="text-xs font-mono font-bold underline flex-shrink-0 text-[#15803D]"
+            >
+              View Receipt →
+            </Link>
+          </div>
+        )}
         {/* Warm Cream Welcome Banner (~25% Cream per DESIGN.md Section 4) */}
         <section className="bg-[var(--sand)] border-b border-[var(--sand-2)] rounded-[8px] p-8 space-y-4 shadow-subtle">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -199,10 +262,10 @@ export default async function DashboardPage() {
                 All Tracks ({enrollments.length})
               </span>
               <span className="bg-[var(--bg)] border border-[var(--line)] text-[var(--mut)] px-3 py-1.5 rounded-[4px]">
-                In Progress (1)
+                In Progress ({inProgressCount})
               </span>
               <span className="bg-[var(--bg)] border border-[var(--line)] text-[var(--mut)] px-3 py-1.5 rounded-[4px]">
-                Completed (1)
+                Completed ({completedCount})
               </span>
             </div>
           </div>

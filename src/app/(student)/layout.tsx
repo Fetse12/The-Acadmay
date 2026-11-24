@@ -1,20 +1,22 @@
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { BookOpen, Award, CreditCard, Settings, GraduationCap, ArrowUpRight } from 'lucide-react';
+import { BookOpen, Award, CreditCard, Settings, GraduationCap, ArrowUpRight, Compass } from 'lucide-react';
+import { SignOutButton } from '@/components/auth/sign-out-button';
 
 export default async function StudentLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
-  if (!session) redirect('/login');
+  const user = await getCurrentUser();
+  if (!user) redirect('/login');
 
   const navItems = [
     { href: '/dashboard', label: 'My Learning Workspace', icon: BookOpen },
+    { href: '/courses', label: 'Browse Course Catalog', icon: Compass },
     { href: '/certificates', label: 'Credentials & Certificates', icon: Award },
     { href: '/orders', label: 'Payment History', icon: CreditCard },
     { href: '/settings', label: 'Profile Settings', icon: Settings },
   ];
 
-  const role = (session.user as { role?: string }).role;
+  const role = user.role || 'student';
 
   return (
     <div className="min-h-screen flex bg-[var(--bg-canvas)]">
@@ -50,13 +52,13 @@ export default async function StudentLayout({ children }: { children: React.Reac
           </nav>
         </div>
 
-        {/* User Footnote & Instructor Link */}
+        {/* User Footnote, Portal Switches & Logout */}
         <div className="p-4 border-t border-[var(--border-default)] bg-[var(--bg-canvas)] space-y-2">
           <div>
-            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{session.user.name}</p>
-            <p className="text-[10px] font-mono text-[var(--text-secondary)] truncate">{session.user.email}</p>
+            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{user.name}</p>
+            <p className="text-[10px] font-mono text-[var(--text-secondary)] truncate">{user.email}</p>
           </div>
-          {['instructor', 'admin'].includes(role ?? '') && (
+          {['instructor', 'admin'].includes(role) && (
             <Link
               href="/instructor"
               className="text-xs font-mono text-[var(--accent-primary)] hover:underline flex items-center gap-1 pt-1"
@@ -72,6 +74,9 @@ export default async function StudentLayout({ children }: { children: React.Reac
               Admin Panel <ArrowUpRight className="w-3 h-3" />
             </Link>
           )}
+          <div className="pt-2 border-t border-[var(--border-default)]">
+            <SignOutButton variant="sidebar" />
+          </div>
         </div>
       </aside>
 

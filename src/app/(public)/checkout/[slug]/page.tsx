@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
+import { Suspense } from 'react';
 import { notFound, redirect } from 'next/navigation';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { CheckoutClient } from './checkout-client';
 
 export const dynamic = 'force-dynamic';
@@ -75,7 +76,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CheckoutPage({ params }: PageProps) {
   const { slug } = await params;
-  const session = await auth();
+  const user = await getCurrentUser();
 
   let course: any = null;
   try {
@@ -86,7 +87,10 @@ export default async function CheckoutPage({ params }: PageProps) {
       },
       include: {
         instructor: { select: { name: true } },
-        modules: { include: { lessons: { select: { id: true } } } },
+        modules: {
+          orderBy: { position: 'asc' },
+          include: { lessons: { orderBy: { position: 'asc' }, select: { id: true } } },
+        },
       },
     });
   } catch {
@@ -109,12 +113,12 @@ export default async function CheckoutPage({ params }: PageProps) {
 
   // Check if current user is enrolled
   let isEnrolled = false;
-  if (session?.user?.id) {
+  if (user?.id) {
     try {
       const enrollment = await db.enrollment.findUnique({
-        where: { userId_courseId: { userId: session.user.id, courseId: course.id } },
+        where: { userId_courseId: { userId: user.id, courseId: course.id } },
       });
-      isEnrolled = !!enrollment;
+      isEnrolled = enrollment?.status === 'active' || enrollment?.status === 'completed';
     } catch {
       // Offline fallback
     }
@@ -141,9 +145,11 @@ export default async function CheckoutPage({ params }: PageProps) {
   };
 
   return (
-    <CheckoutClient
-      course={checkoutCourseData}
-      currentUser={session?.user || null}
-    />
+    <Suspense fallback={<div className="min-h-screen bg-[var(--sand)] py-16 text-center text-xs text-[var(--mut)]">Loading checkout...</div>}>
+      <CheckoutClient
+        course={checkoutCourseData}
+        currentUser={user || null}
+      />
+    </Suspense>
   );
 }

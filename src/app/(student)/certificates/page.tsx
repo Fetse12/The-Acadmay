@@ -1,21 +1,27 @@
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { Award, ExternalLink, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
+export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Earned Credentials | The Academy' };
 
 export default async function CertificatesPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect('/login');
+  const user = await getCurrentUser();
+  if (!user?.id) redirect('/login');
 
-  const certificates = await db.certificate.findMany({
-    where: { userId: session.user.id, revokedAt: null },
-    include: { course: { select: { title: true, slug: true } } },
-    orderBy: { issuedAt: 'desc' },
-  });
+  let certificates: any[] = [];
+  try {
+    certificates = await db.certificate.findMany({
+      where: { userId: user.id, revokedAt: null },
+      include: { course: { select: { title: true, slug: true } } },
+      orderBy: { issuedAt: 'desc' },
+    });
+  } catch {
+    // Database fallback
+  }
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] py-10 px-6">

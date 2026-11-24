@@ -1,12 +1,13 @@
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { LayoutDashboard, BookOpen, PlusCircle, ArrowUpRight, GraduationCap } from 'lucide-react';
+import { SignOutButton } from '@/components/auth/sign-out-button';
 
 export default async function InstructorLayout({ children }: { children: React.ReactNode }) {
-  const session = await auth();
-  if (!session) redirect('/login');
-  const role = (session.user as { role?: string }).role ?? '';
+  const user = await getCurrentUser();
+  if (!user) redirect('/login');
+  const role = user.role ?? '';
   if (!['instructor', 'admin'].includes(role)) redirect('/dashboard');
 
   return (
@@ -54,8 +55,8 @@ export default async function InstructorLayout({ children }: { children: React.R
         {/* User Footnote */}
         <div className="p-4 border-t border-[var(--border-default)] bg-[var(--bg-canvas)] space-y-2">
           <div>
-            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{session.user.name}</p>
-            <p className="text-[10px] font-mono text-[var(--text-secondary)] truncate">{session.user.email}</p>
+            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">{user.name}</p>
+            <p className="text-[10px] font-mono text-[var(--text-secondary)] truncate">{user.email}</p>
           </div>
           <Link
             href="/dashboard"
@@ -63,6 +64,9 @@ export default async function InstructorLayout({ children }: { children: React.R
           >
             Switch to Student View <ArrowUpRight className="w-3 h-3" />
           </Link>
+          <div className="pt-2 border-t border-[var(--border-default)]">
+            <SignOutButton variant="sidebar" />
+          </div>
         </div>
       </aside>
 
