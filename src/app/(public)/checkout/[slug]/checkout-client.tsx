@@ -44,7 +44,7 @@ interface CourseCheckoutProps {
 
 export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'chapa' | 'bank'>('chapa');
+  const [activeTab, setActiveTab] = useState<'melapays' | 'bank'>('melapays');
 
   // Coupon state
   const [couponInput, setCouponInput] = useState('');
@@ -112,12 +112,12 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
     }
   };
 
-  // Trigger Chapa instant checkout
-  const handleChapaCheckout = async () => {
+  // Trigger Melapays instant checkout
+  const handleMelapaysCheckout = async () => {
     setSubmitting(true);
     setErrorMsg('');
     try {
-      const res = await fetch('/api/orders/chapa', {
+      const res = await fetch('/api/orders/melapays', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -127,7 +127,7 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
       });
       const data = await res.json();
       if (!res.ok || data.error) {
-        throw new Error(data.error || 'Failed to initialize Chapa gateway');
+        throw new Error(data.error || 'Failed to initialize Melapays gateway');
       }
       if (data.checkoutUrl) {
         window.location.href = data.checkoutUrl;
@@ -311,15 +311,15 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
             <div className="bg-[var(--bg)] border border-[var(--line)] rounded-xl p-2 flex gap-2 shadow-subtle">
               <button
                 type="button"
-                onClick={() => setActiveTab('chapa')}
+                onClick={() => setActiveTab('melapays')}
                 className={`flex-1 py-3 px-4 rounded-lg text-xs font-semibold flex items-center justify-center gap-2 transition-all ${
-                  activeTab === 'chapa'
+                  activeTab === 'melapays'
                     ? 'bg-[var(--brand)] text-white shadow-sm'
                     : 'text-[var(--slate)] hover:text-[var(--brand)] hover:bg-[var(--sand)]'
                 }`}
               >
                 <Smartphone className="w-4 h-4" />
-                <span>Chapa Gateway</span>
+                <span>Melapays Gateway</span>
                 <span className="text-[10px] uppercase font-mono px-1.5 py-0.5 rounded bg-white/20 text-white font-bold ml-1">
                   Instant
                 </span>
@@ -339,27 +339,27 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
               </button>
             </div>
 
-            {/* TAB 1: CHAPA INSTANT PAYMENT */}
-            {activeTab === 'chapa' && (
+            {/* TAB 1: MELAPAYS INSTANT PAYMENT */}
+            {activeTab === 'melapays' && (
               <div className="bg-[var(--bg)] border border-[var(--line)] rounded-xl p-6 lg:p-8 space-y-6 shadow-subtle">
                 <div className="space-y-1">
                   <h2 className="font-heading text-xl font-bold text-[var(--brand)]">
-                    Instant Digital Checkout (Chapa)
+                    Instant Digital Checkout — Melapays
                   </h2>
                   <p className="text-xs text-[var(--mut)] leading-relaxed">
-                    Pay securely using your mobile wallet or local debit card. Your course access is activated automatically the moment payment finishes.
+                    Pay securely using your Ethiopian mobile wallet or local debit card. Your course access activates the moment payment is confirmed.
                   </p>
                 </div>
 
-                {/* Supported Providers Badges */}
+                {/* Melapays — Supported Local Payment Methods */}
                 <div className="space-y-2">
                   <span className="text-[11px] font-mono uppercase tracking-wider text-[var(--slate)] font-bold block">
-                    Supported Local Methods
+                    Supported Ethiopian Payment Channels
                   </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div className="border border-[var(--line)] bg-[var(--sand)] rounded-lg p-3 text-center space-y-1">
                       <div className="font-bold text-xs text-[#E65100]">telebirr</div>
-                      <div className="text-[10px] text-[var(--mut)]">SuperApp & USSD</div>
+                      <div className="text-[10px] text-[var(--mut)]">SuperApp &amp; USSD</div>
                     </div>
                     <div className="border border-[var(--line)] bg-[var(--sand)] rounded-lg p-3 text-center space-y-1">
                       <div className="font-bold text-xs text-[#880E4F]">CBE Birr</div>
@@ -370,35 +370,44 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
                       <div className="text-[10px] text-[var(--mut)]">Digital Wallet</div>
                     </div>
                     <div className="border border-[var(--line)] bg-[var(--sand)] rounded-lg p-3 text-center space-y-1">
+                      <div className="font-bold text-xs text-[#2E7D32]">M-Pesa ET</div>
+                      <div className="text-[10px] text-[var(--mut)]">Mobile Money</div>
+                    </div>
+                    <div className="border border-[var(--line)] bg-[var(--sand)] rounded-lg p-3 text-center space-y-1">
+                      <div className="font-bold text-xs text-[#1A237E]">Berhan / BOA</div>
+                      <div className="text-[10px] text-[var(--mut)]">Digital Banking</div>
+                    </div>
+                    <div className="border border-[var(--line)] bg-[var(--sand)] rounded-lg p-3 text-center space-y-1">
                       <div className="font-bold text-xs text-[var(--brand)]">Visa / MC</div>
-                      <div className="text-[10px] text-[var(--mut)]">Debit & Credit</div>
+                      <div className="text-[10px] text-[var(--mut)]">Debit &amp; Credit</div>
                     </div>
                   </div>
                 </div>
 
-                {/* Chapa Information Banner */}
+                {/* Melapays Security Banner */}
                 <div className="bg-[var(--sand)] rounded-lg p-4 border border-[var(--sand-2)] space-y-2 text-xs">
                   <div className="flex items-center gap-2 font-semibold text-[var(--brand)]">
                     <ShieldCheck className="w-4 h-4 text-[var(--ok)]" />
-                    <span>Bank-Grade Encryption</span>
+                    <span>Powered by Melapays · Bank-Grade Security</span>
                   </div>
                   <p className="text-[11px] text-[var(--mut)] leading-relaxed">
-                    You will be directed to Chapa&apos;s verified payment interface to approve the transfer of <strong className="text-[var(--ink)]">{formattedPrice} ETB</strong>. No card details or PINs are ever stored on our servers.
+                    You will be redirected to Melapays&apos; secure hosted checkout to pay{' '}
+                    <strong className="text-[var(--ink)]">{formattedPrice} ETB</strong>. No card details or PINs are stored on our servers. Settlement is instant.
                   </p>
                 </div>
 
-                {/* Proceed Button */}
+                {/* Pay Button */}
                 <button
                   type="button"
-                  onClick={handleChapaCheckout}
+                  onClick={handleMelapaysCheckout}
                   disabled={submitting}
                   className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-sm font-semibold py-3.5 rounded-lg flex items-center justify-center gap-2 transition-colors disabled:opacity-50 shadow-sm"
                 >
                   {submitting ? (
-                    'Connecting to Chapa...'
+                    'Connecting to Melapays...'
                   ) : (
                     <>
-                      Pay {formattedPrice} ETB with Chapa
+                      Pay {formattedPrice} ETB with Melapays
                       <ArrowRight className="w-4 h-4" />
                     </>
                   )}
