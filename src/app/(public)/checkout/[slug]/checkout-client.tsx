@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   CreditCard,
   Building2,
@@ -44,7 +44,32 @@ interface CourseCheckoutProps {
 
 export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [activeTab, setActiveTab] = useState<'melapays' | 'bank'>('melapays');
+
+  // Handle return from payment gateway (Melapays / sandbox)
+  useEffect(() => {
+    const paymentStatus = searchParams.get('payment_status');
+    const returnTxRef = searchParams.get('tx_ref');
+
+    if (paymentStatus === 'success' && returnTxRef) {
+      setSuccessData({
+        orderTxRef: returnTxRef,
+        autoApproved: true,
+        courseSlug: course.slug,
+      });
+
+      // Confirm order and activate enrollment in database
+      fetch('/api/orders/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          txRef: returnTxRef,
+          courseSlug: course.slug,
+        }),
+      }).catch((e) => console.warn('Auto confirmation warning:', e));
+    }
+  }, [searchParams, course.slug]);
 
   // Coupon state
   const [couponInput, setCouponInput] = useState('');
@@ -263,10 +288,10 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
             </Link>
 
             <Link
-              href="/orders"
-              className="w-full bg-[var(--sand)] hover:bg-[var(--sand-2)] text-[var(--brand)] text-xs font-semibold py-2.5 rounded-md flex items-center justify-center gap-2 transition-colors no-underline"
+              href="/dashboard"
+              className="w-full bg-[var(--sand)] hover:bg-[var(--sand-2)] border border-[var(--sand-2)] text-[var(--brand)] text-xs font-semibold py-2.5 rounded-md flex items-center justify-center gap-2 transition-colors no-underline"
             >
-              View in My Orders
+              Go to Student Dashboard
             </Link>
           </div>
         </div>
