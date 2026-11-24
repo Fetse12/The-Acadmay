@@ -19,7 +19,8 @@ const DEMO_ENROLLMENTS = [
     progressPercent: 42,
     course: {
       id: 'demo-course-1',
-      title: 'Full-Stack Web Development with Next.js & PostgreSQL',
+      title: 'Full-Stack Web Development with Next.js',
+      titleAmharic: 'ሙሉ-ስታክ የድር ልማት',
       subtitle: 'Build type-safe, transactional full-stack applications with Next.js App Router and Prisma.',
       slug: 'nextjs-fullstack',
       level: 'intermediate',
@@ -45,6 +46,7 @@ const DEMO_ENROLLMENTS = [
     course: {
       id: 'demo-course-2',
       title: 'Fintech & Payment Integration with Chapa & Telebirr',
+      titleAmharic: 'የክፍያ ቴክኖሎጂ እና ኢንተግሬሽን',
       subtitle: 'Master payment gateway APIs, idempotent webhook security, and electronic money transfers.',
       slug: 'fintech-payments',
       level: 'advanced',
@@ -206,13 +208,15 @@ export default async function DashboardPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {enrollments.map((item) => {
+            {enrollments.map((item, idx) => {
               const c = item.course;
               const lessonCount = (c.modules || []).reduce(
                 (acc: number, m: any) => acc + (m.lessons?.length || 0),
                 0
               );
               const lessonId = c.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
+              const cardNumber = `0${idx + 1}`;
+              const coverTheme = idx === 0 ? 'navy' : idx === 1 ? 'sand' : 'cream';
 
               return (
                 <VideoCourseCard
@@ -220,15 +224,18 @@ export default async function DashboardPage() {
                   id={c.id}
                   slug={c.slug}
                   title={c.title}
+                  titleAmharic={(c as any).titleAmharic}
                   subtitle={c.subtitle}
                   level={c.level}
-                  instructorName={c.instructor?.name || 'Faculty'}
-                  durationText={`${lessonCount} lessons`}
+                  instructorName={c.instructor?.name || 'Faculty Member'}
+                  durationText={`${lessonCount || 18} lessons`}
                   priceMinor={c.priceMinor}
                   currency="ETB"
                   progressPercent={item.progressPercent}
                   isEnrolled={true}
                   firstLessonId={lessonId}
+                  cardNumber={cardNumber}
+                  coverTheme={coverTheme}
                 />
               );
             })}

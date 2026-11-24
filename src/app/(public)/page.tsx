@@ -177,32 +177,38 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Featured Courses Grid (~60% White Surface) */}
+      {/* Featured Courses Grid - Exact Figma "Courses built around real work." Section */}
       <section className="max-w-6xl mx-auto px-6 space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-4 border-b border-[var(--line)] pb-4">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[var(--line)] pb-6">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--slate)]">
-              Curriculum Tracks
-            </div>
-            <h2 className="font-heading text-2xl sm:text-3xl font-semibold text-[var(--brand)] mt-1">
-              Courses built around real-world mastery
+            <span className="text-xs font-semibold text-[var(--slate)] block mb-1">
+              Start here
+            </span>
+            <h2 className="font-heading text-4xl sm:text-5xl font-extrabold text-[var(--brand)] leading-[1.05] tracking-tight">
+              Courses built around<br />
+              real work.
             </h2>
-            <p className="text-xs text-[var(--mut)] mt-1">
-              Rigorous, structured learning paths with hands-on source code and assessments.
-            </p>
           </div>
-          <Link href="/courses" className="text-xs font-semibold text-[var(--slate)] hover:underline flex items-center gap-1">
-            Browse all tracks <ArrowRight className="w-3.5 h-3.5" />
+          <Link
+            href="/courses"
+            className="text-sm font-semibold text-[var(--brand)] hover:underline inline-flex items-center gap-1.5 self-start sm:self-end no-underline group"
+          >
+            View all courses <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
           </Link>
         </div>
 
-        {/* Video Course Cards Grid */}
+        {/* Video Course Cards Grid Matching Figma Specs */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {courses.map((course: any) => {
+          {courses.map((course: any, idx: number) => {
             const lessonCount = (course.modules || []).reduce(
               (acc: number, m: any) => acc + (m.lessons?.length || 0),
               0
             );
+
+            // Determine card number and cover theme
+            const cardNumber = course.cardNumber || `0${idx + 1}`;
+            const coverTheme = course.coverTheme || (idx === 0 ? 'sand' : idx === 1 ? 'navy' : idx === 2 ? 'cream' : 'slate');
+            const categoryName = course.categories?.[0]?.category?.name || course.categoryName || 'technology';
 
             return (
               <VideoCourseCard
@@ -210,13 +216,16 @@ export default async function HomePage() {
                 id={course.id}
                 slug={course.slug}
                 title={course.title}
+                titleAmharic={course.titleAmharic}
                 subtitle={course.subtitle || course.description}
-                categoryName={course.category?.name || `${course.level} Level`}
+                categoryName={categoryName}
                 level={course.level}
                 instructorName={course.instructor?.name || 'Faculty Member'}
-                durationText={`${lessonCount || 12} lessons`}
+                durationText={`${lessonCount || 18} lessons`}
                 priceMinor={course.priceMinor}
                 currency={course.currency || 'ETB'}
+                cardNumber={cardNumber}
+                coverTheme={coverTheme}
               />
             );
           })}

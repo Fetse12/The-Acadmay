@@ -106,11 +106,14 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {courses.map((course: any) => {
+              {courses.map((course: any, idx: number) => {
                 const lessonCount = (course.modules || []).reduce(
                   (acc: number, m: any) => acc + (m.lessons?.length || 0),
                   0
                 );
+                const cardNumber = course.cardNumber || `0${idx + 1}`;
+                const coverTheme = course.coverTheme || (idx === 0 ? 'sand' : idx === 1 ? 'navy' : idx === 2 ? 'cream' : 'slate');
+                const categoryName = course.categories?.[0]?.category?.name || course.categoryName || 'technology';
 
                 return (
                   <VideoCourseCard
@@ -118,13 +121,17 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
                     id={course.id}
                     slug={course.slug}
                     title={course.title}
+                    titleAmharic={course.titleAmharic}
                     subtitle={course.subtitle || course.description}
+                    categoryName={categoryName}
                     level={course.level}
-                    instructorName={course.instructor?.name || 'Faculty'}
-                    durationText={`${lessonCount || 16} lessons`}
+                    instructorName={course.instructor?.name || 'Faculty Member'}
+                    durationText={`${lessonCount || 18} lessons`}
                     priceMinor={course.priceMinor}
                     currency="ETB"
                     isEnrolled={false}
+                    cardNumber={cardNumber}
+                    coverTheme={coverTheme}
                   />
                 );
               })}
