@@ -34,132 +34,6 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   }
 }
 
-const DEMO_FALLBACK_COURSE = {
-  id: 'demo-course-1',
-  title: 'Full-Stack Web Development with Next.js & PostgreSQL',
-  slug: 'nextjs-fullstack',
-  instructorId: 'demo-instructor-id',
-  modules: [
-    {
-      id: 'demo-mod-1',
-      title: 'Module 1: Foundations & Architecture',
-      position: 1,
-      lessons: [
-        {
-          id: 'lesson-1',
-          title: 'Architecture Overview & App Router',
-          type: 'video',
-          position: 1,
-          durationSeconds: 900,
-          isPreview: true,
-          content: `### Architecture Overview: Next.js 15 App Router
-
-Modern web architecture demands rigorous separation of concerns between server execution and client interactivity.
-
-\`\`\`typescript
-// Server Component by default
-export default async function CourseCatalog() {
-  const courses = await db.course.findMany();
-  return <CatalogGrid items={courses} />;
-}
-\`\`\`
-
-#### Key Architectural Tenets:
-1. **Server Components (RSC):** Render zero-bundle-size React components directly on the edge or server.
-2. **Streaming SSR with Suspense:** Progressive hydration keeps First Contentful Paint low even under heavy data fetches.
-3. **Optimistic UI:** Fast feedback loops with automatic rollback upon network partition.`,
-          videoRef: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-          videoProvider: 'mux',
-          attachments: [
-            { id: 'att-1', fileName: 'Architecture_System_Design.pdf', fileKey: 'keys/1', sizeBytes: 1048576 },
-            { id: 'att-2', fileName: 'schema_reference.sql', fileKey: 'keys/2', sizeBytes: 245000 },
-          ],
-          quiz: null,
-        },
-        {
-          id: 'lesson-2',
-          title: 'Prisma Schema & Relational Modeling',
-          type: 'text',
-          position: 2,
-          durationSeconds: 600,
-          isPreview: false,
-          content: `### Relational Modeling with Prisma ORM
-
-In this module, we construct an auditable, normalized relational schema optimized for PostgreSQL.
-
-\`\`\`prisma
-model Course {
-  id          String   @id @default(cuid())
-  slug        String   @unique
-  title       String
-  priceMinor  Int      @default(0)
-  currency    String   @default("ETB")
-  status      String   @default("draft")
-  modules     Module[]
-}
-\`\`\`
-
-#### Modeling Principles:
-- Use CUID or UUID for public identifiers to prevent sequential scraping.
-- Enforce foreign keys and cascade rules explicitly.
-- Create indexes on frequently queried search filters (\`slug\`, \`status\`, \`categoryId\`).`,
-          videoRef: null,
-          videoProvider: null,
-          attachments: [],
-          quiz: null,
-        },
-        {
-          id: 'lesson-3',
-          title: 'Foundations Comprehensive Self-Test',
-          type: 'quiz',
-          position: 3,
-          durationSeconds: 1200,
-          isPreview: false,
-          content: 'Verify your understanding of Server Actions, Next.js routing, and Prisma data models before advancing.',
-          videoRef: null,
-          videoProvider: null,
-          attachments: [],
-          quiz: {
-            id: 'quiz-1',
-            title: 'Foundations Assessment',
-            instructions: 'Answer both questions to test your architectural grasp. 80% passing mark required.',
-            passPercent: 80,
-            gatingMode: 'hard_stop',
-            maxAttempts: 3,
-            timeLimitSeconds: 600,
-            questions: [
-              {
-                id: 'q-1',
-                type: 'multiple_choice',
-                text: 'Which React Server Component pattern enables non-blocking progressive hydration in Next.js 15?',
-                points: 10,
-                explanation: 'Suspense boundaries allow components to stream progressively without holding back the initial HTML document.',
-                options: [
-                  { id: 'opt-1', text: 'Suspense boundaries with streaming SSR' },
-                  { id: 'opt-2', text: 'Client-side useEffect hook with fetch' },
-                  { id: 'opt-3', text: 'Browser localStorage event listeners' },
-                ],
-              },
-              {
-                id: 'q-2',
-                type: 'single_choice',
-                text: 'What is the default rendering behavior of components located inside the App Router directory?',
-                points: 10,
-                explanation: 'All components inside the Next.js app directory are React Server Components by default unless marked with "use client".',
-                options: [
-                  { id: 'opt-4', text: 'React Server Component (RSC)' },
-                  { id: 'opt-5', text: 'Client Component (CSR)' },
-                  { id: 'opt-6', text: 'Pure HTML static template' },
-                ],
-              },
-            ],
-          },
-        },
-      ],
-    },
-  ],
-};
-
 export default async function CoursePlayerPage({ params }: PageProps) {
   const { courseSlug, lessonId } = await params;
   const user = await getCurrentUser();
@@ -220,7 +94,7 @@ export default async function CoursePlayerPage({ params }: PageProps) {
   }
 
   if (!course) {
-    course = DEMO_FALLBACK_COURSE;
+    notFound();
   }
 
   const allLessons = course.modules.flatMap((m: any) => m.lessons);
@@ -286,7 +160,7 @@ export default async function CoursePlayerPage({ params }: PageProps) {
           isPreview: l.isPreview,
         })),
       }))}
-      progressPercent={enrollmentResult?.enrollment?.progressPercent ?? 42}
+      progressPercent={enrollmentResult?.enrollment?.progressPercent ?? 0}
       initialCompleted={progress?.completed ?? false}
       initialLastPosition={progress?.lastPositionSeconds ?? 0}
     />

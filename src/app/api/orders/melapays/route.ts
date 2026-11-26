@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     }
 
     // Look up course in Postgres
-    let course = await db.course.findFirst({
+    const course = await db.course.findFirst({
       where: {
         OR: [{ slug: courseSlug }, { id: courseSlug }],
         deletedAt: null,

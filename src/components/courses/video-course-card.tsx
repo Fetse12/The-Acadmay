@@ -24,26 +24,26 @@ export interface VideoCourseCardProps {
 }
 
 export function VideoCourseCard({
-  id,
+  id: _id,
   slug,
   title,
   titleAmharic,
-  subtitle,
+  subtitle: _subtitle,
   categoryName,
-  level = 'all',
+  level: _level = 'beginner',
   instructorName,
-  durationText = '12 lessons',
+  durationText,
   priceMinor,
   currency = 'ETB',
   progressPercent,
   isEnrolled = false,
-  firstLessonId = 'lesson-1',
+  firstLessonId,
   cardNumber,
   coverTheme = 'sand',
 }: VideoCourseCardProps) {
   const isFree = priceMinor === 0;
-  const priceDisplay = isFree ? 'Free' : `${(priceMinor / 100).toLocaleString()} ETB`;
-  const targetUrl = isEnrolled ? `/learn/${slug}/${firstLessonId}` : `/courses/${slug}`;
+  const priceDisplay = isFree ? 'Free' : `${(priceMinor / 100).toLocaleString()} ${currency}`;
+  const targetUrl = isEnrolled && firstLessonId ? `/learn/${slug}/${firstLessonId}` : `/courses/${slug}`;
 
   return (
     <Link
@@ -115,7 +115,7 @@ export function VideoCourseCard({
               {categoryName || 'general'}
             </span>
             <span className="text-[var(--mut)]">
-              {durationText}
+              {durationText || '0 lessons'}
             </span>
           </div>
 

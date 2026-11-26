@@ -6,10 +6,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint src tests",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "db:seed": "node --loader ts-node/esm prisma/seed.ts"
+    "db:seed": "npx tsx prisma/seed.ts"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

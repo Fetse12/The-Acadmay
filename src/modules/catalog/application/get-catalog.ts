@@ -3,211 +3,131 @@ import { Prisma } from '@prisma/client';
 
 export interface CatalogFilter {
   categoryId?: string;
+  category?: string; // category slug or id
+  tag?: string; // tag slug
   level?: string;
   priceType?: 'free' | 'paid';
+  language?: string;
   search?: string;
   page?: number;
   pageSize?: number;
 }
 
-const FALLBACK_COURSES: any[] = [
-  {
-    id: 'demo-course-sba',
-    title: 'Small Business Accounting',
-    titleAmharic: 'የአነስተኛ ንግድ ሂሳብ',
-    slug: 'small-business-accounting',
-    subtitle: 'Practical accounting, bookkeeping, and tax compliance for Ethiopian small businesses and startups',
-    description: 'Master day-to-day balance sheets, cashflow management, VAT and revenue tracking tailored to Ethiopian regulatory frameworks.',
-    level: 'beginner',
-    language: 'am',
-    ratingCount: 14,
-    ratingAvg: 4.9,
-    priceMinor: 120000,
-    currency: 'ETB',
-    status: 'published',
-    thumbnailUrl: null,
-    instructorId: 'inst-meron',
-    cardNumber: '01',
-    coverTheme: 'sand',
-    instructor: {
-      id: 'inst-meron',
-      name: 'Meron Bekele',
-      avatarUrl: null,
-      bio: 'Senior Financial Controller & Business Consultant.',
-      instructorProfile: { headline: 'Chartered Accountant & Financial Trainer' },
+export interface DerivedCourseMetrics {
+  lessonCount: number;
+  totalDurationSeconds: number;
+  quizCount: number;
+  attachmentCount: number;
+  hasQuizzes: boolean;
+  hasDownloadableResources: boolean;
+  firstLessonId: string | null;
+}
+
+const COURSE_APPEARANCE: Record<string, { titleAmharic: string; coverTheme: 'sand' | 'navy' | 'cream' | 'slate'; cardNumber: string }> = {
+  'small-business-accounting': { titleAmharic: 'የአነስተኛ ንግድ ሂሳብ', coverTheme: 'sand', cardNumber: '01' },
+  'web-design-foundations': { titleAmharic: 'የድር ንድፍ መሠረቶች', coverTheme: 'navy', cardNumber: '02' },
+  'climate-smart-farming': { titleAmharic: 'ዘመናዊ ግብርና', coverTheme: 'cream', cardNumber: '03' },
+  'nextjs-fullstack': { titleAmharic: 'ሙሉ-ስታክ የድር ልማት', coverTheme: 'slate', cardNumber: '04' },
+  'fintech-payments': { titleAmharic: 'የክፍያ ቴክኖሎጂ እና ኢንተግሬሽን', coverTheme: 'navy', cardNumber: '05' },
+};
+
+export function deriveCourseMetrics(course: {
+  modules?: Array<{
+    lessons?: Array<{
+      id: string;
+      type?: string | null;
+      durationSeconds?: number | null;
+      attachments?: Array<{ id: string }>;
+      quiz?: { id: string; status?: string | null } | null;
+    }>;
+  }>;
+}): DerivedCourseMetrics {
+  const modules = course.modules || [];
+  let lessonCount = 0;
+  let totalDurationSeconds = 0;
+  let quizCount = 0;
+  let attachmentCount = 0;
+  let firstLessonId: string | null = null;
+
+  for (const mod of modules) {
+    const lessons = mod.lessons || [];
+    for (const lesson of lessons) {
+      if (!firstLessonId) firstLessonId = lesson.id;
+      lessonCount += 1;
+      totalDurationSeconds += lesson.durationSeconds || 0;
+      if (lesson.type === 'quiz' || lesson.quiz?.status === 'published') {
+        quizCount += 1;
+      }
+      attachmentCount += lesson.attachments?.length || 0;
+    }
+  }
+
+  return {
+    lessonCount,
+    totalDurationSeconds,
+    quizCount,
+    attachmentCount,
+    hasQuizzes: quizCount > 0,
+    hasDownloadableResources: attachmentCount > 0,
+    firstLessonId,
+  };
+}
+
+export function getCourseAppearance(slug: string, index = 0) {
+  const known = COURSE_APPEARANCE[slug];
+  if (known) return known;
+  const themes: Array<'sand' | 'navy' | 'cream' | 'slate'> = ['sand', 'navy', 'cream', 'slate'];
+  return {
+    titleAmharic: undefined,
+    coverTheme: themes[index % themes.length],
+    cardNumber: String(index + 1).padStart(2, '0'),
+  };
+}
+
+const catalogInclude = {
+  instructor: {
+    select: {
+      id: true,
+      name: true,
+      avatarUrl: true,
+      bio: true,
+      instructorProfile: true,
     },
-    modules: [
-      {
-        id: 'mod-sba-1',
-        title: 'Module 1: Bookkeeping & Cashflow Fundamentals',
-        position: 1,
-        lessons: [
-          { id: 'lesson-sba-1', title: 'Introduction to Business Bookkeeping', type: 'video', position: 1, isPreview: true, durationSeconds: 900 },
-          { id: 'lesson-sba-2', title: 'Income & Expense Tracking in ETB', type: 'text', position: 2, isPreview: false, durationSeconds: 650 },
-        ],
-      },
-    ],
-    categories: [{ category: { id: 'cat-bus', name: 'business', slug: 'business' } }],
-    reviews: [],
   },
-  {
-    id: 'demo-course-wdf',
-    title: 'Web Design Foundations',
-    titleAmharic: 'የድር ንድፍ መሠረቶች',
-    slug: 'web-design-foundations',
-    subtitle: 'From visual design principles to modern responsive HTML, CSS, and modern UI implementation',
-    description: 'Learn to design and build accessible, fast-loading, beautiful digital interfaces for modern desktop and mobile browsers.',
-    level: 'beginner',
-    language: 'en',
-    ratingCount: 22,
-    ratingAvg: 5.0,
-    priceMinor: 160000,
-    currency: 'ETB',
-    status: 'published',
-    thumbnailUrl: null,
-    instructorId: 'inst-dawit-t',
-    cardNumber: '02',
-    coverTheme: 'navy',
-    instructor: {
-      id: 'inst-dawit-t',
-      name: 'Dawit Tadesse',
-      avatarUrl: null,
-      bio: 'Lead Product Designer & Frontend Architect.',
-      instructorProfile: { headline: 'Senior Design Technologist' },
+  categories: { include: { category: true } },
+  tags: { include: { tag: true } },
+  modules: {
+    orderBy: { position: 'asc' as const },
+    include: {
+      lessons: {
+        orderBy: { position: 'asc' as const },
+        select: {
+          id: true,
+          title: true,
+          type: true,
+          position: true,
+          isPreview: true,
+          durationSeconds: true,
+          attachments: { select: { id: true, fileName: true, sizeBytes: true } },
+          quiz: { select: { id: true, status: true, title: true } },
+        },
+      },
     },
-    modules: [
-      {
-        id: 'mod-wdf-1',
-        title: 'Module 1: Layouts & Visual Hierarchy',
-        position: 1,
-        lessons: [
-          { id: 'lesson-wdf-1', title: 'Typography, Contrast, and Responsive Design', type: 'video', position: 1, isPreview: true, durationSeconds: 1100 },
-        ],
-      },
-    ],
-    categories: [{ category: { id: 'cat-tech', name: 'technology', slug: 'technology' } }],
-    reviews: [],
   },
-  {
-    id: 'demo-course-csf',
-    title: 'Climate-Smart Farming',
-    titleAmharic: 'ዘመናዊ ግብርና',
-    slug: 'climate-smart-farming',
-    subtitle: 'High-yield, sustainable agricultural techniques and water-smart practices for regional farmers',
-    description: 'Practical, community-tested techniques to improve soil health, conserve water, and maximize crop resilience.',
-    level: 'all',
-    language: 'am',
-    ratingCount: 38,
-    ratingAvg: 4.8,
-    priceMinor: 0,
-    currency: 'ETB',
-    status: 'published',
-    thumbnailUrl: null,
-    instructorId: 'inst-selam',
-    cardNumber: '03',
-    coverTheme: 'cream',
-    instructor: {
-      id: 'inst-selam',
-      name: 'Selam Tesfaye',
-      avatarUrl: null,
-      bio: 'Agronomist and Sustainable Agriculture Extension Specialist.',
-      instructorProfile: { headline: 'Agricultural Extension Lead' },
-    },
-    modules: [
-      {
-        id: 'mod-csf-1',
-        title: 'Module 1: Water Conservation & Soil Prep',
-        position: 1,
-        lessons: [
-          { id: 'lesson-csf-1', title: 'Principles of Modern Soil Management', type: 'video', position: 1, isPreview: true, durationSeconds: 850 },
-        ],
-      },
-    ],
-    categories: [{ category: { id: 'cat-agri', name: 'agriculture', slug: 'agriculture' } }],
-    reviews: [],
-  },
-  {
-    id: 'demo-course-1',
-    title: 'Full-Stack Web Development with Next.js',
-    titleAmharic: 'ሙሉ-ስታክ የድር ልማት',
-    slug: 'nextjs-fullstack',
-    subtitle: 'Master production-grade modern web development with TypeScript, Prisma, and Next.js 15',
-    description: 'An intensive curriculum designed for engineers aiming to master full-stack applications with robust architecture, transactional database safety, and automated testing.',
-    level: 'intermediate',
-    language: 'en',
-    ratingCount: 19,
-    ratingAvg: 5.0,
-    priceMinor: 240000,
-    currency: 'ETB',
-    status: 'published',
-    thumbnailUrl: null,
-    instructorId: 'demo-instructor-id',
-    cardNumber: '04',
-    coverTheme: 'slate',
-    instructor: {
-      id: 'demo-instructor-id',
-      name: 'Sara Tadesse',
-      avatarUrl: null,
-      bio: 'Staff Engineer & Educator specializing in distributed cloud systems.',
-      instructorProfile: { headline: 'Senior Full-Stack Architect' },
-    },
-    modules: [
-      {
-        id: 'demo-mod-1',
-        title: 'Module 1: Foundations & Architecture',
-        position: 1,
-        lessons: [
-          { id: 'lesson-1', title: 'Architecture Overview & App Router', type: 'video', position: 1, isPreview: true, durationSeconds: 900 },
-          { id: 'lesson-2', title: 'Prisma Schema & Relational Modeling', type: 'text', position: 2, isPreview: false, durationSeconds: 600 },
-          { id: 'lesson-3', title: 'Foundations Comprehensive Self-Test', type: 'quiz', position: 3, isPreview: false, durationSeconds: 1200 },
-        ],
-      },
-    ],
-    categories: [{ category: { id: 'cat-1', name: 'technology', slug: 'technology' } }],
-    reviews: [],
-  },
-  {
-    id: 'demo-course-2',
-    title: 'Fintech & Payment Integration with Chapa & Telebirr',
-    titleAmharic: 'የክፍያ ቴክኖሎጂ እና ኢንተግሬሽን',
-    slug: 'fintech-payments',
-    subtitle: 'Build resilient payment workflows with idempotent webhooks and transaction verification',
-    description: 'Practical, real-world payment gateway integrations specifically targeting Ethiopian financial APIs including Chapa and Telebirr.',
-    level: 'advanced',
-    language: 'en',
-    ratingCount: 8,
-    ratingAvg: 4.9,
-    priceMinor: 350000,
-    currency: 'ETB',
-    status: 'published',
-    thumbnailUrl: null,
-    instructorId: 'demo-instructor-2',
-    cardNumber: '05',
-    coverTheme: 'navy',
-    instructor: {
-      id: 'demo-instructor-2',
-      name: 'Dawit Haile',
-      avatarUrl: null,
-      bio: 'Fintech Systems Consultant and Payment Gateway Specialist.',
-      instructorProfile: { headline: 'Fintech Solutions Lead' },
-    },
-    modules: [
-      {
-        id: 'demo-mod-3',
-        title: 'Module 1: Payment Gateways & Webhooks',
-        position: 1,
-        lessons: [
-          { id: 'lesson-5', title: 'Chapa Webhooks & Idempotent Verification', type: 'video', position: 1, isPreview: true, durationSeconds: 850 },
-        ],
-      },
-    ],
-    categories: [{ category: { id: 'cat-2', name: 'fintech', slug: 'fintech' } }],
-    reviews: [],
-  },
-];
+};
 
 export async function getPublishedCourses(filter: CatalogFilter = {}) {
-  const { categoryId, level, priceType, search, page = 1, pageSize = 12 } = filter;
+  const {
+    categoryId,
+    category,
+    tag,
+    level,
+    priceType,
+    language,
+    search,
+    page = 1,
+    pageSize = 12,
+  } = filter;
 
   try {
     const where: Prisma.CourseWhereInput = {
@@ -215,11 +135,27 @@ export async function getPublishedCourses(filter: CatalogFilter = {}) {
       deletedAt: null,
     };
 
-    if (categoryId) {
-      where.categories = { some: { categoryId } };
+    const categoryFilter = category || categoryId;
+    if (categoryFilter) {
+      where.categories = {
+        some: {
+          OR: [
+            { categoryId: categoryFilter },
+            { category: { slug: categoryFilter } },
+          ],
+        },
+      };
     }
 
-    if (level) {
+    if (tag) {
+      where.tags = {
+        some: {
+          tag: { slug: tag },
+        },
+      };
+    }
+
+    if (level && ['beginner', 'intermediate', 'advanced'].includes(level)) {
       where.level = level as 'beginner' | 'intermediate' | 'advanced';
     }
 
@@ -229,85 +165,125 @@ export async function getPublishedCourses(filter: CatalogFilter = {}) {
       where.priceMinor = { gt: 0 };
     }
 
-    if (search) {
+    if (language) {
+      where.language = language;
+    }
+
+    if (search && search.trim()) {
+      const q = search.trim();
       where.OR = [
-        { title: { contains: search, mode: 'insensitive' } },
-        { subtitle: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
+        { title: { contains: q, mode: 'insensitive' } },
+        { subtitle: { contains: q, mode: 'insensitive' } },
+        { description: { contains: q, mode: 'insensitive' } },
       ];
     }
 
-    const [courses, total] = await Promise.all([
+    const [rawCourses, total, allPublishedCount] = await Promise.all([
       db.course.findMany({
         where,
-        orderBy: { publishedAt: 'desc' },
+        orderBy: [{ isFeatured: 'desc' }, { publishedAt: 'desc' }, { createdAt: 'desc' }],
         skip: (page - 1) * pageSize,
         take: pageSize,
-        include: {
-          instructor: { select: { id: true, name: true, avatarUrl: true } },
-          categories: { include: { category: true } },
-        },
+        include: catalogInclude,
       }),
       db.course.count({ where }),
+      db.course.count({ where: { status: 'published', deletedAt: null } }),
     ]);
 
-    if (courses.length > 0) {
-      return { courses, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
-    }
+    const courses = rawCourses.map((course, idx) => {
+      const metrics = deriveCourseMetrics(course);
+      const appearance = getCourseAppearance(course.slug, idx);
+      return {
+        ...course,
+        metrics,
+        firstLessonId: metrics.firstLessonId,
+        titleAmharic: appearance.titleAmharic,
+        coverTheme: appearance.coverTheme,
+        cardNumber: appearance.cardNumber,
+      };
+    });
+
+    return {
+      courses,
+      total,
+      allPublishedCount,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+      dbOffline: false,
+    };
+  } catch (error) {
+    console.error('Catalog query error:', error);
+    return {
+      courses: [],
+      total: 0,
+      allPublishedCount: 0,
+      page: 1,
+      pageSize,
+      totalPages: 1,
+      dbOffline: true,
+    };
+  }
+}
+
+export async function getCatalogCategoriesAndTags() {
+  try {
+    const [categories, tags] = await Promise.all([
+      db.category.findMany({
+        where: {
+          courses: {
+            some: {
+              course: { status: 'published', deletedAt: null },
+            },
+          },
+        },
+        orderBy: { position: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          _count: {
+            select: {
+              courses: {
+                where: { course: { status: 'published', deletedAt: null } },
+              },
+            },
+          },
+        },
+      }),
+      db.tag.findMany({
+        where: {
+          courses: {
+            some: {
+              course: { status: 'published', deletedAt: null },
+            },
+          },
+        },
+        orderBy: { name: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+        },
+      }),
+    ]);
+
+    return { categories, tags };
   } catch {
-    // Database offline fallback
+    return { categories: [], tags: [] };
   }
-
-  // Filter fallback courses
-  let filtered = FALLBACK_COURSES;
-  if (level) {
-    filtered = filtered.filter((c) => c.level === level);
-  }
-  if (search) {
-    const q = search.toLowerCase();
-    filtered = filtered.filter((c) => c.title.toLowerCase().includes(q) || c.description.toLowerCase().includes(q));
-  }
-
-  return {
-    courses: filtered,
-    total: filtered.length,
-    page: 1,
-    pageSize: 12,
-    totalPages: 1,
-  };
 }
 
 export async function getCourseBySlug(slug: string) {
   try {
     const course = await db.course.findFirst({
-      where: { slug, status: 'published', deletedAt: null },
+      where: {
+        OR: [{ slug }, { id: slug }],
+        status: 'published',
+        deletedAt: null,
+      },
       include: {
-        instructor: {
-          select: {
-            id: true,
-            name: true,
-            avatarUrl: true,
-            bio: true,
-            instructorProfile: true,
-          },
-        },
-        modules: {
-          orderBy: { position: 'asc' },
-          include: {
-            lessons: {
-              orderBy: { position: 'asc' },
-              select: {
-                id: true,
-                title: true,
-                type: true,
-                position: true,
-                isPreview: true,
-                durationSeconds: true,
-              },
-            },
-          },
-        },
-        categories: { include: { category: true } },
+        ...catalogInclude,
         reviews: {
           where: { status: 'visible' },
           orderBy: { createdAt: 'desc' },
@@ -316,11 +292,21 @@ export async function getCourseBySlug(slug: string) {
         },
       },
     });
-    if (course) return course;
-  } catch {
-    // Database offline fallback
-  }
+    if (!course) return null;
 
-  const match = FALLBACK_COURSES.find((c) => c.slug === slug);
-  return match || FALLBACK_COURSES[0];
+    const metrics = deriveCourseMetrics(course);
+    const appearance = getCourseAppearance(course.slug, 0);
+
+    return {
+      ...course,
+      metrics,
+      firstLessonId: metrics.firstLessonId,
+      titleAmharic: appearance.titleAmharic,
+      coverTheme: appearance.coverTheme,
+      cardNumber: appearance.cardNumber,
+    };
+  } catch (error) {
+    console.error('Course lookup error:', error);
+    return null;
+  }
 }

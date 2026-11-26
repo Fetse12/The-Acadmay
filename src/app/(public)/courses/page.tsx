@@ -1,26 +1,45 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { getPublishedCourses } from '@/modules/catalog';
+import { getPublishedCourses, getCatalogCategoriesAndTags } from '@/modules/catalog';
 import { VideoCourseCard } from '@/components/courses/video-course-card';
 
 export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Course Catalog | Timhirt Academy',
-  description: 'Explore practical curriculum tracks in full-stack engineering, fintech, and cloud systems.',
+  description: 'Explore practical curriculum tracks in software engineering, accounting, web design, and agriculture.',
 };
 
 interface CatalogPageProps {
   searchParams: Promise<{
     level?: string;
     search?: string;
+    q?: string;
+    category?: string;
+    tag?: string;
   }>;
 }
 
 export default async function CatalogPage({ searchParams }: CatalogPageProps) {
-  const { level, search } = await searchParams;
-  const { courses } = await getPublishedCourses({ level, search });
+  const { level, search, q, category, tag } = await searchParams;
+  const searchQuery = (q || search || '').trim() || undefined;
+
+  const [{ courses, allPublishedCount }, { categories }] = await Promise.all([
+    getPublishedCourses({ level, search: searchQuery, category, tag }),
+    getCatalogCategoriesAndTags(),
+  ]);
+
+  const buildFilterHref = (overrides: { level?: string; category?: string }) => {
+    const params = new URLSearchParams();
+    const nextLevel = overrides.level !== undefined ? overrides.level : level;
+    const nextCategory = overrides.category !== undefined ? overrides.category : category;
+    if (nextLevel) params.set('level', nextLevel);
+    if (nextCategory) params.set('category', nextCategory);
+    if (searchQuery) params.set('q', searchQuery);
+    const qs = params.toString();
+    return qs ? `/courses?${qs}` : '/courses';
+  };
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] font-body py-10 px-6">
@@ -35,7 +54,7 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
               All Academic Tracks
             </h1>
             <p className="text-sm text-[var(--mut)] mt-1">
-              Structured video tracks with companion self-tests, downloadable source code, and verified honors.
+              Structured courses with recorded lessons, downloadable study materials or assessments where included, and verifiable completion certificates.
             </p>
           </div>
           <Link
@@ -46,51 +65,68 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
           </Link>
         </div>
 
-        {/* Pill Filter Bar (Inspired by Mobbin / Searchable) */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs font-semibold">
-          <Link
-            href="/courses"
-            className={`px-3.5 py-1.5 rounded-[4px] border no-underline transition-colors ${
-              !level
-                ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
-                : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
-            }`}
-          >
-            All Tracks ({courses.length})
-          </Link>
-          <Link
-            href="/courses?level=beginner"
-            className={`px-3.5 py-1.5 rounded-[4px] border no-underline transition-colors ${
-              level === 'beginner'
-                ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
-                : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
-            }`}
-          >
-            Beginner
-          </Link>
-          <Link
-            href="/courses?level=intermediate"
-            className={`px-3.5 py-1.5 rounded-[4px] border no-underline transition-colors ${
-              level === 'intermediate'
-                ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
-                : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
-            }`}
-          >
-            Intermediate
-          </Link>
-          <Link
-            href="/courses?level=advanced"
-            className={`px-3.5 py-1.5 rounded-[4px] border no-underline transition-colors ${
-              level === 'advanced'
-                ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
-                : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
-            }`}
-          >
-            Advanced
-          </Link>
+        {/* Category & Level Filter Bar */}
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <Link
+              href="/courses"
+              className={`px-3.5 py-1.5 rounded-[4px] border no-underline transition-colors ${
+                !level && !category && !tag && !searchQuery
+                  ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
+                  : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
+              }`}
+            >
+              All Tracks ({allPublishedCount})
+            </Link>
+            {(['beginner', 'intermediate', 'advanced'] as const).map((lvl) => (
+              <Link
+                key={lvl}
+                href={buildFilterHref({ level: level === lvl ? '' : lvl })}
+                className={`px-3.5 py-1.5 rounded-[4px] border no-underline capitalize transition-colors ${
+                  level === lvl
+                    ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
+                    : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
+                }`}
+              >
+                {lvl}
+              </Link>
+            ))}
+          </div>
+
+          {categories.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+              <span className="text-[var(--mut)] mr-1">Categories:</span>
+              {categories.map((cat) => (
+                <Link
+                  key={cat.id}
+                  href={buildFilterHref({ category: category === cat.slug ? '' : cat.slug })}
+                  className={`px-3 py-1 rounded-[4px] border no-underline transition-colors ${
+                    category === cat.slug
+                      ? 'bg-[var(--slate)] text-white border-[var(--slate)]'
+                      : 'bg-[var(--sand)] text-[var(--brand)] border-[var(--sand-2)] hover:border-[var(--brand)]'
+                  }`}
+                >
+                  {cat.name} ({cat._count.courses})
+                </Link>
+              ))}
+            </div>
+          )}
+
+          {(searchQuery || tag) && (
+            <div className="flex items-center gap-2 text-xs text-[var(--mut)]">
+              <span>
+                Showing results
+                {searchQuery ? ` for “${searchQuery}”` : ''}
+                {tag ? ` tagged “${tag}”` : ''}: <strong>{courses.length}</strong>
+              </span>
+              <Link href="/courses" className="text-[var(--brand)] underline font-semibold">
+                Reset filters
+              </Link>
+            </div>
+          )}
         </div>
 
-        {/* Courses Video Cards Grid */}
+        {/* Courses Grid */}
         <section className="pt-2">
           {courses.length === 0 ? (
             <div className="bg-[var(--sand)] border border-[var(--sand-2)] rounded-[8px] p-12 text-center space-y-3">
@@ -106,14 +142,9 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {courses.map((course: any, idx: number) => {
-                const lessonCount = (course.modules || []).reduce(
-                  (acc: number, m: any) => acc + (m.lessons?.length || 0),
-                  0
-                );
-                const cardNumber = course.cardNumber || `0${idx + 1}`;
-                const coverTheme = course.coverTheme || (idx === 0 ? 'sand' : idx === 1 ? 'navy' : idx === 2 ? 'cream' : 'slate');
-                const categoryName = course.categories?.[0]?.category?.name || course.categoryName || 'technology';
+              {courses.map((course) => {
+                const lessonCount = course.metrics.lessonCount;
+                const categoryName = course.categories?.[0]?.category?.name || 'general';
 
                 return (
                   <VideoCourseCard
@@ -126,12 +157,13 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
                     categoryName={categoryName}
                     level={course.level}
                     instructorName={course.instructor?.name || 'Faculty Member'}
-                    durationText={`${lessonCount || 18} lessons`}
+                    durationText={`${lessonCount} ${lessonCount === 1 ? 'lesson' : 'lessons'}`}
                     priceMinor={course.priceMinor}
-                    currency="ETB"
+                    currency={course.currency || 'ETB'}
                     isEnrolled={false}
-                    cardNumber={cardNumber}
-                    coverTheme={coverTheme}
+                    firstLessonId={course.firstLessonId || undefined}
+                    cardNumber={course.cardNumber}
+                    coverTheme={course.coverTheme}
                   />
                 );
               })}

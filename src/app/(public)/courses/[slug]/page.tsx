@@ -43,12 +43,14 @@ export default async function CourseDetailPage({ params }: PageProps) {
     }
   }
 
-  const totalLessons = (course.modules || []).reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0);
-  const totalDurationSeconds = (course.modules || []).reduce(
+  const totalLessons = course.metrics?.lessonCount ?? (course.modules || []).reduce((acc: number, m: any) => acc + (m.lessons?.length || 0), 0);
+  const totalDurationSeconds = course.metrics?.totalDurationSeconds ?? (course.modules || []).reduce(
     (acc: number, m: any) =>
       acc + (m.lessons || []).reduce((lAcc: number, l: any) => lAcc + (l.durationSeconds || 0), 0),
     0
   );
+  const totalQuizzes = course.metrics?.quizCount ?? 0;
+  const totalAttachments = course.metrics?.attachmentCount ?? 0;
   const totalHours = Math.floor(totalDurationSeconds / 3600);
   const totalMins = Math.round((totalDurationSeconds % 3600) / 60);
 
@@ -204,7 +206,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                             <span className="text-[var(--text-primary)] font-medium">
                               {lesson.title}
                             </span>
-                            {lesson.isPreview && (
+                            {!isFree && lesson.isPreview && (
                               <span className="text-[10px] text-[#15803D] bg-[#DCFCE7] px-1.5 py-0.2 rounded font-sans font-medium">
                                 Free Preview
                               </span>
@@ -215,7 +217,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                             {lesson.durationSeconds && (
                               <span>{Math.round(lesson.durationSeconds / 60)} min</span>
                             )}
-                            {!lesson.isPreview && !enrollment && (
+                            {!isFree && !lesson.isPreview && !enrollment && (
                               <Lock className="w-3 h-3 text-[var(--text-secondary)] opacity-40" />
                             )}
                           </div>
@@ -234,13 +236,13 @@ export default async function CourseDetailPage({ params }: PageProps) {
               </div>
               <div className="space-y-1">
                 <span className="text-xs font-mono uppercase text-[var(--text-secondary)]">
-                  Primary Instructor
+                  {course.instructor.instructorProfile?.headline || 'Course Instructor'}
                 </span>
                 <h4 className="font-serif font-semibold text-lg text-[var(--text-primary)]">
                   {course.instructor.name}
                 </h4>
                 <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                  Educator and subject matter authority. Dedicated to delivering high-signal, rigorous study content.
+                  {course.instructor.bio || 'Instructor at Timhirt Academy.'}
                 </p>
               </div>
             </div>
@@ -314,19 +316,27 @@ export default async function CourseDetailPage({ params }: PageProps) {
                 )}
               </div>
 
-              {/* Feature Checklist */}
+              {/* Feature Checklist — Rendered Dynamically From Course Contents */}
               <div className="pt-4 border-t border-[var(--border-default)] space-y-2 text-xs font-mono text-[var(--text-secondary)]">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
-                  <span>Full access to all {totalLessons} units</span>
+                  <span>Full access to all {totalLessons} {totalLessons === 1 ? 'lesson' : 'lessons'}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#15803D]" />
-                  <span>Interactive quizzes & auto-grading</span>
-                </div>
+                {totalQuizzes > 0 && (
+                  <div className="flex items-center gap-2">
+                    <ShieldCheck className="w-4 h-4 text-[#15803D]" />
+                    <span>{totalQuizzes} interactive {totalQuizzes === 1 ? 'quiz' : 'quizzes'} with auto-grading</span>
+                  </div>
+                )}
+                {totalAttachments > 0 && (
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-[#15803D]" />
+                    <span>{totalAttachments} downloadable study {totalAttachments === 1 ? 'resource' : 'resources'}</span>
+                  </div>
+                )}
                 <div className="flex items-center gap-2">
                   <Award className="w-4 h-4 text-[#15803D]" />
-                  <span>Tamper-proof verifiable certificate</span>
+                  <span>Verifiable completion certificate</span>
                 </div>
               </div>
             </div>

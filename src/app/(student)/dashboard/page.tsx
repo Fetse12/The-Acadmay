@@ -4,6 +4,7 @@ import {
   verifyMelapaysPayment,
   fulfillPaidOrder,
 } from '@/modules/commerce/infra/payment-gateways/melapays';
+import { getCourseAppearance } from '@/modules/catalog';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
@@ -15,72 +16,6 @@ export const dynamic = 'force-dynamic';
 export const metadata: Metadata = {
   title: 'Student Learning Workspace | Timhirt Academy',
 };
-
-const DEMO_ENROLLMENTS = [
-  {
-    id: 'demo-enrollment-1',
-    status: 'active',
-    progressPercent: 42,
-    course: {
-      id: 'demo-course-1',
-      title: 'Full-Stack Web Development with Next.js',
-      titleAmharic: 'ሙሉ-ስታክ የድር ልማት',
-      subtitle: 'Build type-safe, transactional full-stack applications with Next.js App Router and Prisma.',
-      slug: 'nextjs-fullstack',
-      level: 'intermediate',
-      priceMinor: 499900,
-      currency: 'ETB',
-      instructor: { name: 'Sara Tadesse' },
-      modules: [
-        {
-          id: 'demo-mod-1',
-          title: 'Module 1: Foundations & Architecture',
-          lessons: [
-            { id: 'lesson-1', title: 'Architecture Overview & App Router', durationSeconds: 900 },
-            { id: 'lesson-2', title: 'Prisma Schema & Relational Modeling', durationSeconds: 600 },
-          ],
-        },
-      ],
-    },
-  },
-  {
-    id: 'demo-enrollment-2',
-    status: 'completed',
-    progressPercent: 100,
-    course: {
-      id: 'demo-course-2',
-      title: 'Fintech & Payment Integration with Chapa & Telebirr',
-      titleAmharic: 'የክፍያ ቴክኖሎጂ እና ኢንተግሬሽን',
-      subtitle: 'Master payment gateway APIs, idempotent webhook security, and electronic money transfers.',
-      slug: 'fintech-payments',
-      level: 'advanced',
-      priceMinor: 350000,
-      currency: 'ETB',
-      instructor: { name: 'Dawit Haile' },
-      modules: [
-        {
-          id: 'demo-mod-3',
-          title: 'Module 1: Payment Gateways',
-          lessons: [
-            { id: 'lesson-5', title: 'Chapa Webhooks & Idempotent Verification', durationSeconds: 840 },
-          ],
-        },
-      ],
-    },
-  },
-];
-
-const DEMO_CERTIFICATES = [
-  {
-    id: 'demo-cert-1',
-    code: 'ACAD-2026-ETH9821',
-    issuedAt: new Date('2026-10-15'),
-    course: {
-      title: 'Fintech & Payment Integration with Chapa & Telebirr',
-      slug: 'fintech-payments',
-    },
-  },
-];
 
 export default async function DashboardPage({
   searchParams,
@@ -158,14 +93,11 @@ export default async function DashboardPage({
     if (dbEnrollments && dbEnrollments.length > 0) enrollments = dbEnrollments;
     if (dbCertificates && dbCertificates.length > 0) certificates = dbCertificates;
   } catch {
-    // Fallback
+    // Database offline
   }
 
-  if (enrollments.length === 0) enrollments = DEMO_ENROLLMENTS;
-  if (certificates.length === 0) certificates = DEMO_CERTIFICATES;
-
-  const activeCourse = enrollments.find((e) => e.status === 'active') || enrollments[0];
-  const firstLessonId = activeCourse?.course.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
+  const activeCourse = enrollments.find((e) => e.status === 'active') || enrollments[0] || null;
+  const firstLessonId = activeCourse?.course.modules?.[0]?.lessons?.[0]?.id || null;
   const inProgressCount = enrollments.filter((e) => e.status === 'active').length;
   const completedCount = enrollments.filter((e) => e.status === 'completed').length;
 
@@ -235,7 +167,7 @@ export default async function DashboardPage({
               </div>
 
               <Link
-                href={`/learn/${activeCourse.course.slug}/${firstLessonId}`}
+                href={firstLessonId ? `/learn/${activeCourse.course.slug}/${firstLessonId}` : `/courses/${activeCourse.course.slug}`}
                 className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] inline-flex items-center gap-2 transition-colors flex-shrink-0 no-underline"
               >
                 Resume course <ArrowRight className="w-4 h-4" />
@@ -270,39 +202,55 @@ export default async function DashboardPage({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-            {enrollments.map((item, idx) => {
-              const c = item.course;
-              const lessonCount = (c.modules || []).reduce(
-                (acc: number, m: any) => acc + (m.lessons?.length || 0),
-                0
-              );
-              const lessonId = c.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
-              const cardNumber = `0${idx + 1}`;
-              const coverTheme = idx === 0 ? 'navy' : idx === 1 ? 'sand' : 'cream';
+          {enrollments.length === 0 ? (
+            <div className="bg-[var(--sand)] border border-[var(--sand-2)] rounded-[8px] p-10 text-center space-y-3">
+              <p className="text-sm font-semibold text-[var(--brand)]">
+                You are not enrolled in any courses yet.
+              </p>
+              <p className="text-xs text-[var(--mut)]">
+                Browse the catalog to start a free track or enroll in a paid course.
+              </p>
+              <Link
+                href="/courses"
+                className="inline-flex items-center gap-1.5 bg-[var(--brand)] text-white text-xs font-semibold px-4 py-2 rounded-[4px] no-underline"
+              >
+                Explore Courses <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+              {enrollments.map((item, idx) => {
+                const c = item.course;
+                const lessonCount = (c.modules || []).reduce(
+                  (acc: number, m: any) => acc + (m.lessons?.length || 0),
+                  0
+                );
+                const lessonId = c.modules?.[0]?.lessons?.[0]?.id || undefined;
+                const appearance = getCourseAppearance(c.slug, idx);
 
-              return (
-                <VideoCourseCard
-                  key={item.id}
-                  id={c.id}
-                  slug={c.slug}
-                  title={c.title}
-                  titleAmharic={(c as any).titleAmharic}
-                  subtitle={c.subtitle}
-                  level={c.level}
-                  instructorName={c.instructor?.name || 'Faculty Member'}
-                  durationText={`${lessonCount || 18} lessons`}
-                  priceMinor={c.priceMinor}
-                  currency="ETB"
-                  progressPercent={item.progressPercent}
-                  isEnrolled={true}
-                  firstLessonId={lessonId}
-                  cardNumber={cardNumber}
-                  coverTheme={coverTheme}
-                />
-              );
-            })}
-          </div>
+                return (
+                  <VideoCourseCard
+                    key={item.id}
+                    id={c.id}
+                    slug={c.slug}
+                    title={c.title}
+                    titleAmharic={appearance.titleAmharic}
+                    subtitle={c.subtitle}
+                    level={c.level}
+                    instructorName={c.instructor?.name || 'Faculty Member'}
+                    durationText={`${lessonCount} ${lessonCount === 1 ? 'lesson' : 'lessons'}`}
+                    priceMinor={c.priceMinor}
+                    currency={c.currency || 'ETB'}
+                    progressPercent={item.progressPercent}
+                    isEnrolled={true}
+                    firstLessonId={lessonId}
+                    cardNumber={appearance.cardNumber}
+                    coverTheme={appearance.coverTheme}
+                  />
+                );
+              })}
+            </div>
+          )}
         </section>
 
         {/* Verified Credentials Section */}
@@ -313,35 +261,41 @@ export default async function DashboardPage({
             </h2>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            {certificates.map((cert) => (
-              <div
-                key={cert.id}
-                className="bg-[var(--bg)] border border-[var(--line)] rounded-[8px] p-6 shadow-subtle space-y-3"
-              >
-                <div className="flex items-center gap-2 text-[var(--ok)]">
-                  <Award className="w-5 h-5 text-[var(--ok)]" />
-                  <span className="text-xs font-semibold uppercase tracking-wider">
-                    Official Credential
-                  </span>
+          {certificates.length === 0 ? (
+            <div className="bg-[var(--bg)] border border-[var(--line)] rounded-[8px] p-8 text-xs text-[var(--mut)] text-center">
+              Complete a course to earn your verifiable completion certificate.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+              {certificates.map((cert) => (
+                <div
+                  key={cert.id}
+                  className="bg-[var(--bg)] border border-[var(--line)] rounded-[8px] p-6 shadow-subtle space-y-3"
+                >
+                  <div className="flex items-center gap-2 text-[var(--ok)]">
+                    <Award className="w-5 h-5 text-[var(--ok)]" />
+                    <span className="text-xs font-semibold uppercase tracking-wider">
+                      Official Credential
+                    </span>
+                  </div>
+                  <h3 className="font-heading text-lg font-semibold text-[var(--brand)]">
+                    {cert.course.title}
+                  </h3>
+                  <div className="text-xs text-[var(--mut)] font-mono">
+                    Verification Code: <span className="font-semibold text-[var(--brand)]">{cert.code}</span>
+                  </div>
+                  <div className="pt-2">
+                    <Link
+                      href={`/verify/${cert.code}`}
+                      className="text-xs font-semibold text-[var(--slate)] hover:underline inline-flex items-center gap-1"
+                    >
+                      View and verify credential
+                    </Link>
+                  </div>
                 </div>
-                <h3 className="font-heading text-lg font-semibold text-[var(--brand)]">
-                  {cert.course.title}
-                </h3>
-                <div className="text-xs text-[var(--mut)] font-mono">
-                  Verification Code: <span className="font-semibold text-[var(--brand)]">{cert.code}</span>
-                </div>
-                <div className="pt-2">
-                  <Link
-                    href={`/verify/${cert.code}`}
-                    className="text-xs font-semibold text-[var(--slate)] hover:underline inline-flex items-center gap-1"
-                  >
-                    View and verify credential
-                  </Link>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>
