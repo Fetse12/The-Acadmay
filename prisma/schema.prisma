@@ -133,6 +133,7 @@ model User {
   role              Role      @default(student)
   locale            String    @default("en")
   status            UserStatus @default(active)
+  tokenVersion      Int       @default(1) @map("token_version")
   createdAt         DateTime  @default(now()) @map("created_at")
   updatedAt         DateTime  @updatedAt @map("updated_at")
 
@@ -270,10 +271,13 @@ model Course {
   priceMinor   Int          @default(0) @map("price_minor")
   currency     String       @default("ETB")
   status       CourseStatus @default(draft)
-  ratingAvg    Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
-  ratingCount  Int          @default(0) @map("rating_count")
-  isFeatured   Boolean      @default(false) @map("is_featured")
-  publishedAt  DateTime?    @map("published_at")
+  ratingAvg      Decimal      @default(0) @map("rating_avg") @db.Decimal(3, 2)
+  ratingCount    Int          @default(0) @map("rating_count")
+  isFeatured     Boolean      @default(false) @map("is_featured")
+  sequentialOnly Boolean      @default(false) @map("sequential_only")
+  outcomes       String[]     @default([])
+  prerequisites  String[]     @default([])
+  publishedAt    DateTime?    @map("published_at")
   deletedAt    DateTime?    @map("deleted_at")
   createdAt    DateTime     @default(now()) @map("created_at")
   updatedAt    DateTime     @updatedAt @map("updated_at")
@@ -335,6 +339,8 @@ model Lesson {
   type            LessonType    @default(video)
   position        Int
   isPreview       Boolean       @default(false) @map("is_preview")
+  isOptional      Boolean       @default(false) @map("is_optional")
+  isArchived      Boolean       @default(false) @map("is_archived")
   videoProvider   VideoProvider? @map("video_provider")
   videoRef        String?       @map("video_ref")
   durationSeconds Int?          @map("duration_seconds")
@@ -375,6 +381,7 @@ model Enrollment {
   source          EnrollmentSource @default(free)
   orderId         String?          @map("order_id")
   progressPercent Int              @default(0) @map("progress_percent")
+  revokedReason   String?          @map("revoked_reason")
   completedAt     DateTime?        @map("completed_at")
   createdAt       DateTime         @default(now()) @map("created_at")
   updatedAt       DateTime         @updatedAt @map("updated_at")
@@ -392,9 +399,11 @@ model LessonProgress {
   id                  String    @id @default(uuid())
   userId              String    @map("user_id")
   lessonId            String    @map("lesson_id")
+  contentFinished     Boolean   @default(false) @map("content_finished")
   completed           Boolean   @default(false)
   lastPositionSeconds Int       @default(0) @map("last_position_seconds")
   watchedPercent      Int       @default(0) @map("watched_percent")
+  clientUpdatedAt     DateTime? @map("client_updated_at")
   completedAt         DateTime? @map("completed_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
@@ -443,9 +452,13 @@ model Order {
   txRef         String      @unique @map("tx_ref")
   amountMinor   Int         @map("amount_minor")
   currency      String
-  couponId      String?     @map("coupon_id")
-  discountMinor Int         @default(0) @map("discount_minor")
-  status        OrderStatus @default(pending)
+  couponId         String?     @map("coupon_id")
+  discountMinor    Int         @default(0) @map("discount_minor")
+  feeMinor         Int         @default(0) @map("fee_minor")
+  netAmountMinor   Int?        @map("net_amount_minor")
+  flaggedForReview Boolean     @default(false) @map("flagged_for_review")
+  flagReason       String?     @map("flag_reason")
+  status           OrderStatus @default(pending)
   createdAt     DateTime    @default(now()) @map("created_at")
   updatedAt     DateTime    @updatedAt @map("updated_at")
 
@@ -552,6 +565,7 @@ model QuizAttempt {
   deadlineAt        DateTime?     @map("deadline_at")
   startedAt         DateTime      @default(now()) @map("started_at")
   submittedAt       DateTime?     @map("submitted_at")
+  supersededAt      DateTime?     @map("superseded_at")
 
   quiz    Quiz     @relation(fields: [quizId], references: [id])
   user    User     @relation(fields: [userId], references: [id])
@@ -598,6 +612,7 @@ model Certificate {
   code      String    @unique
   issuedAt  DateTime  @default(now()) @map("issued_at")
   pdfKey    String?   @map("pdf_key")
+  signature String?
   revokedAt DateTime? @map("revoked_at")
 
   user   User   @relation(fields: [userId], references: [id])
@@ -613,8 +628,10 @@ model Review {
   courseId  String       @map("course_id")
   rating    Int
   body      String?
-  status    ReviewStatus @default(visible)
-  createdAt DateTime     @default(now()) @map("created_at")
+  status          ReviewStatus @default(visible)
+  instructorReply String?      @map("instructor_reply")
+  repliedAt       DateTime?    @map("replied_at")
+  createdAt       DateTime     @default(now()) @map("created_at")
   updatedAt DateTime     @updatedAt @map("updated_at")
 
   user   User   @relation(fields: [userId], references: [id])

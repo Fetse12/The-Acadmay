@@ -1,75 +1,51 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { verifyMelapaysPayment, fulfillPaidOrder } from '@/modules/commerce/infra/payment-gateways/melapays';
 
 export const dynamic = 'force-dynamic';
 
+/** Return-page poll. The browser does not grant access; only a verified payment does. */
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    const userId = session?.user?.id || 'demo-student-id';
-    const body = await request.json();
-    const { txRef, orderId, courseSlug } = body;
-
-    if (!txRef && !orderId && !courseSlug) {
-      return NextResponse.json({ error: 'Identification required' }, { status: 400 });
+    const body = await request.json().catch(() => ({}));
+    const txRef = body?.txRef as string | undefined;
+    if (!txRef) {
+      return NextResponse.json({ error: 'txRef is required' }, { status: 400 });
     }
 
-    let course: any = null;
-    try {
-      if (courseSlug) {
-        course = await db.course.findFirst({
-          where: { OR: [{ slug: courseSlug }, { id: courseSlug }] },
-        });
-      }
-    } catch {
-      // Offline fallback
+    const order = await db.order.findUnique({
+      where: { txRef },
+      include: { course: { select: { slug: true } } },
+    });
+    if (!order) {
+      return NextResponse.json({ paid: false, status: 'not_found' }, { status: 404 });
+    }
+    if (order.status === 'paid') {
+      return NextResponse.json({ success: true, paid: true, status: 'paid', courseSlug: order.course?.slug });
     }
 
-    const courseId = course?.id || 'demo-course-sba';
-
-    try {
-      if (orderId || txRef) {
-        await db.order.updateMany({
-          where: orderId ? { id: orderId } : { txRef },
-          data: { status: 'paid' },
-        });
-
-        await db.payment.updateMany({
-          where: orderId ? { orderId } : { providerRef: txRef },
-          data: { status: 'verified', verifiedAt: new Date() },
-        });
-      }
-
-      // Activate student enrollment
-      if (userId && courseId) {
-        await db.enrollment.upsert({
-          where: { userId_courseId: { userId, courseId } },
-          create: {
-            userId,
-            courseId,
-            status: 'active',
-            source: 'purchase',
-            progressPercent: 0,
-          },
-          update: {
-            status: 'active',
-          },
-        });
-      }
-    } catch (e: any) {
-      console.warn('DB confirmation warning:', e?.message);
+    const verification = await verifyMelapaysPayment(txRef);
+    if (!verification.paid) {
+      return NextResponse.json({ success: false, paid: false, status: order.status });
     }
+
+    const verifiedData = verification.raw?.data ?? verification.raw ?? {};
+    const fulfilled = await fulfillPaidOrder({
+      txRef,
+      provider: 'melapays',
+      providerRef: verification.melaReference || txRef,
+      rawPayload: verification.raw,
+      paidAmount: verifiedData.amount,
+      paidCurrency: verifiedData.currency,
+    });
 
     return NextResponse.json({
-      success: true,
-      message: 'Enrollment activated successfully',
-      courseSlug: course?.slug || courseSlug || 'small-business-accounting',
+      success: !fulfilled?.flagged,
+      paid: !fulfilled?.flagged,
+      status: fulfilled?.flagged ? 'review' : 'paid',
+      courseSlug: fulfilled?.courseSlug || order.course?.slug,
     });
   } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || 'Payment confirmation failed' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: error.message || 'Payment confirmation failed' }, { status: 500 });
   }
 }

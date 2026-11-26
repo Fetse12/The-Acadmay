@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   verifyMelapaysWebhook,
   fulfillPaidOrder,
+  verifyMelapaysPayment,
 } from '@/modules/commerce/infra/payment-gateways/melapays';
 import { logger } from '@/lib/logger';
 
@@ -48,11 +49,26 @@ export async function POST(request: Request) {
       Boolean(data?.paid_at);
 
     if (isSuccess && txRef) {
+      let paidAmount = data?.amount ?? body?.amount;
+      let paidCurrency = data?.currency ?? body?.currency;
+      if (process.env.MELAPAYS_SECRET_KEY) {
+        const verified = await verifyMelapaysPayment(txRef);
+        if (!verified.paid) {
+          logger.warn('Melapays webhook: gateway verify did not confirm payment', { txRef });
+          return NextResponse.json({ received: true, ignored: true });
+        }
+        const verifiedData = verified.raw?.data ?? verified.raw ?? {};
+        paidAmount = paidAmount ?? verifiedData.amount;
+        paidCurrency = paidCurrency ?? verifiedData.currency;
+      }
+
       const fulfilled = await fulfillPaidOrder({
         txRef,
         provider: 'melapays',
         providerRef,
         rawPayload: body,
+        paidAmount,
+        paidCurrency,
       });
 
       if (fulfilled) {

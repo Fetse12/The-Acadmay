@@ -15,10 +15,13 @@ function MockCheckoutContent() {
   const handleSimulatePayment = async () => {
     setLoading(true);
     try {
-      await fetch('/api/orders/confirm', {
+      await fetch('/api/webhooks/melapays', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ txRef }),
+        body: JSON.stringify({
+          event: 'payment.completed',
+          data: { tx_ref: txRef, status: 'paid' },
+        }),
       });
       // Redirect back with success status
       router.push(`/dashboard?payment_success=true&tx_ref=${txRef}`);

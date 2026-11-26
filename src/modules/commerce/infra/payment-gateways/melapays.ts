@@ -1,4 +1,5 @@
 import { db } from '@/lib/db';
+import { paymentAmountDecision } from '@/modules/commerce/domain/checkout-rules';
 
 const MELAPAYS_BASE = 'https://melapays.com';
 
@@ -131,6 +132,8 @@ export async function fulfillPaidOrder(params: {
   provider?: string;
   providerRef?: string | null;
   rawPayload?: any;
+  paidAmount?: number | string | null;
+  paidCurrency?: string | null;
 }) {
   const order = await db.order.findUnique({
     where: { txRef: params.txRef },
@@ -148,13 +151,39 @@ export async function fulfillPaidOrder(params: {
 
   if (!order) return null;
 
+  const firstLessonId = order.course?.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
+  const summary = {
+    order,
+    courseSlug: order.course?.slug,
+    firstLessonId,
+  };
+
+  if (order.status === 'paid') return { ...summary, alreadyPaid: true };
+  if (order.status !== 'pending') return { ...summary, flagged: true };
+
+  const amountDecision = paymentAmountDecision({
+    orderAmountMinor: order.amountMinor,
+    orderCurrency: order.currency,
+    paidAmount: params.paidAmount,
+    paidCurrency: params.paidCurrency,
+  });
+  if (amountDecision === 'mismatch') {
+    await db.order.update({
+      where: { id: order.id },
+      data: {
+        flaggedForReview: true,
+        flagReason: 'Payment amount or currency does not match the order',
+      },
+    });
+    return { ...summary, flagged: true };
+  }
+
   await db.$transaction(async (tx) => {
-    if (order.status !== 'paid') {
-      await tx.order.update({
-        where: { id: order.id },
-        data: { status: 'paid' },
-      });
-    }
+    const marked = await tx.order.updateMany({
+      where: { id: order.id, status: 'pending' },
+      data: { status: 'paid' },
+    });
+    if (marked.count === 0) return;
 
     await tx.payment.upsert({
       where: { orderId: order.id },
@@ -193,10 +222,5 @@ export async function fulfillPaidOrder(params: {
     });
   });
 
-  const firstLessonId = order.course?.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
-  return {
-    order,
-    courseSlug: order.course?.slug,
-    firstLessonId,
-  };
+  return summary;
 }
