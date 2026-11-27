@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { OutlineEditor, type ModuleData } from '@/components/instructor/outline-editor';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { BookOpen, Layers, DollarSign, Send, CheckCircle2, ExternalLink } from 'lucide-react';
+import { BookOpen, Layers, DollarSign, Send, CheckCircle2, ExternalLink, AlertCircle, ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 
 interface CourseBuilderProps {
@@ -35,6 +35,9 @@ export function CourseBuilderClient({ course }: CourseBuilderProps) {
   // Pricing State
   const [priceMinor, setPriceMinor] = useState(course.priceMinor);
   const [isFree, setIsFree] = useState(course.priceMinor === 0);
+
+  // Curriculum State
+  const [modules, setModules] = useState<ModuleData[]>(course.modules || []);
 
   // Status & Notifications
   const [status, setStatus] = useState(course.status);
@@ -88,6 +91,14 @@ export function CourseBuilderClient({ course }: CourseBuilderProps) {
   };
 
   const handleSubmitForReview = async () => {
+    if (modules.length === 0 || modules.every((m) => !m.lessons || m.lessons.length === 0)) {
+      setMessage({
+        text: 'Course must have at least one module and at least one lesson before submitting for review. Please add lessons in the Curriculum Outline tab.',
+        type: 'error',
+      });
+      return;
+    }
+
     if (!confirm('Are you ready to submit this course for administrator review and publication?')) return;
     setSaving(true);
     setMessage(null);
@@ -95,7 +106,10 @@ export function CourseBuilderClient({ course }: CourseBuilderProps) {
       const res = await fetch(`/api/instructor/courses/${course.id}/submit`, {
         method: 'POST',
       });
-      if (!res.ok) throw new Error('Failed to submit course');
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || data?.message || 'Failed to submit course for review');
+      }
       setStatus('in_review');
       setMessage({ text: 'Course submitted for review. An administrator will review your curriculum.', type: 'success' });
     } catch (err: unknown) {
@@ -255,7 +269,16 @@ export function CourseBuilderClient({ course }: CourseBuilderProps) {
       {activeTab === 'curriculum' && (
         <OutlineEditor
           courseId={course.id}
-          initialModules={course.modules}
+          initialModules={modules}
+          onOutlineSaved={async () => {
+            try {
+              const res = await fetch(`/api/instructor/courses/${course.id}`);
+              if (res.ok) {
+                const updatedCourse = await res.json();
+                if (updatedCourse.modules) setModules(updatedCourse.modules);
+              }
+            } catch {}
+          }}
         />
       )}
 
@@ -353,47 +376,107 @@ export function CourseBuilderClient({ course }: CourseBuilderProps) {
             </span>
           </div>
 
-          <div className="space-y-3 text-xs text-[var(--text-secondary)]">
-            <p className="font-semibold text-[var(--text-primary)]">Pre-flight Checklist:</p>
-            <ul className="list-disc pl-5 space-y-1">
-              <li>Detailed description, learning objectives, and prerequisites completed.</li>
-              <li>At least one module with defined video lectures or articles.</li>
-              <li>Video embeds verified and functioning.</li>
-              <li>Tuition price or free enrollment configured.</li>
-            </ul>
-          </div>
+          {/* Pre-flight Checklist */}
+          {(() => {
+            const totalLessons = modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0);
+            const hasModules = modules.length > 0;
+            const hasLessons = totalLessons > 0;
+            const isReadyForSubmission = hasModules && hasLessons;
 
-          <div className="pt-4 border-t border-[var(--border-default)] flex items-center justify-between">
-            <Link
-              href={`/courses/${course.slug}`}
-              target="_blank"
-              className="text-xs font-mono text-[var(--accent-primary)] hover:underline inline-flex items-center gap-1"
-            >
-              Preview Live Syllabus <ExternalLink className="w-3 h-3" />
-            </Link>
+            return (
+              <>
+                {!isReadyForSubmission && status === 'draft' && (
+                  <div className="p-4 rounded-[6px] bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <AlertCircle className="w-4 h-4 text-amber-600 flex-shrink-0" />
+                      <span>
+                        <strong>Curriculum incomplete:</strong> You must create at least one module and at least one lesson before submitting for review.
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setActiveTab('curriculum')}
+                      className="text-xs border-amber-300 text-amber-800 hover:bg-amber-100 flex items-center gap-1.5 whitespace-nowrap self-end sm:self-auto"
+                    >
+                      <span>Go to Curriculum Outline</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Button>
+                  </div>
+                )}
 
-            {status === 'draft' && (
-              <Button
-                onClick={handleSubmitForReview}
-                disabled={saving}
-                className="bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-mono flex items-center gap-2"
-              >
-                <Send className="w-3.5 h-3.5" /> Submit for Review
-              </Button>
-            )}
+                <div className="space-y-3 text-xs text-[var(--text-secondary)]">
+                  <p className="font-semibold text-[var(--text-primary)]">Pre-flight Checklist:</p>
+                  <ul className="space-y-2">
+                    <li className="flex items-center gap-2">
+                      {hasModules ? (
+                        <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 text-amber-600" />
+                      )}
+                      <span>
+                        Curriculum Modules: <strong>{modules.length} created</strong> {modules.length === 0 && '(at least 1 required)'}
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      {hasLessons ? (
+                        <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+                      ) : (
+                        <AlertCircle className="w-4 h-4 text-amber-600" />
+                      )}
+                      <span>
+                        Total Lessons: <strong>{totalLessons} created</strong> {totalLessons === 0 && '(at least 1 required)'}
+                      </span>
+                    </li>
+                    <li className="flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-[#15803D]" />
+                      <span>
+                        Tuition Model: <strong>{isFree ? 'Free Enrollment' : `${(priceMinor / 100).toFixed(2)} ETB`}</strong>
+                      </span>
+                    </li>
+                  </ul>
+                </div>
 
-            {status === 'in_review' && (
-              <span className="text-xs font-mono text-[#B45309] bg-[#FEF3C7] px-3 py-1.5 rounded-[6px]">
-                Under administrative review
-              </span>
-            )}
+                <div className="pt-4 border-t border-[var(--border-default)] flex items-center justify-between">
+                  <Link
+                    href={`/courses/${course.slug}`}
+                    target="_blank"
+                    className="text-xs font-mono text-[var(--accent-primary)] hover:underline inline-flex items-center gap-1"
+                  >
+                    Preview Live Syllabus <ExternalLink className="w-3 h-3" />
+                  </Link>
 
-            {status === 'published' && (
-              <span className="text-xs font-mono text-[#15803D] bg-[#DCFCE7] px-3 py-1.5 rounded-[6px]">
-                Live on Public Catalog
-              </span>
-            )}
-          </div>
+                  {status === 'draft' && (
+                    <Button
+                      onClick={handleSubmitForReview}
+                      disabled={saving || !isReadyForSubmission}
+                      title={!isReadyForSubmission ? 'Add at least one module and lesson before submitting' : undefined}
+                      className={`text-xs font-mono flex items-center gap-2 ${
+                        isReadyForSubmission
+                          ? 'bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white'
+                          : 'bg-[var(--bg-muted)] text-[var(--text-secondary)] opacity-60 cursor-not-allowed'
+                      }`}
+                    >
+                      <Send className="w-3.5 h-3.5" /> Submit for Review
+                    </Button>
+                  )}
+
+                  {status === 'in_review' && (
+                    <span className="text-xs font-mono text-[#B45309] bg-[#FEF3C7] px-3 py-1.5 rounded-[6px]">
+                      Under administrative review
+                    </span>
+                  )}
+
+                  {status === 'published' && (
+                    <span className="text-xs font-mono text-[#15803D] bg-[#DCFCE7] px-3 py-1.5 rounded-[6px]">
+                      Live on Public Catalog
+                    </span>
+                  )}
+                </div>
+              </>
+            );
+          })()}
         </div>
       )}
     </div>
