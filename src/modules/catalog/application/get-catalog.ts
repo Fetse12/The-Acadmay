@@ -274,14 +274,22 @@ export async function getCatalogCategoriesAndTags() {
   }
 }
 
-export async function getCourseBySlug(slug: string) {
+export async function getCourseBySlug(
+  slug: string,
+  options: { allowDraft?: boolean } = {}
+) {
   try {
+    const where: Prisma.CourseWhereInput = {
+      OR: [{ slug }, { id: slug }],
+      deletedAt: null,
+    };
+
+    if (!options.allowDraft) {
+      where.status = 'published';
+    }
+
     const course = await db.course.findFirst({
-      where: {
-        OR: [{ slug }, { id: slug }],
-        status: 'published',
-        deletedAt: null,
-      },
+      where,
       include: {
         ...catalogInclude,
         reviews: {

@@ -94,12 +94,16 @@ export default async function EditCoursePage({ params }: PageProps) {
         },
       },
     });
-  } catch {
-    // Database offline fallback
+  } catch (err) {
+    console.error('Failed to load course for editing:', err);
   }
 
   if (!course) {
-    course = DEMO_BUILDER_COURSE;
+    if (id === 'demo-course-1') {
+      course = DEMO_BUILDER_COURSE;
+    } else {
+      notFound();
+    }
   }
 
   const formattedCourse = {

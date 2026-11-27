@@ -47,10 +47,12 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
 export default async function CourseDetailPage({ params }: PageProps) {
   const { slug } = await params;
-  const course = await getCourseBySlug(slug);
+  const currentUser = await getCurrentUser();
+  const isInstructorOrAdmin = currentUser?.role === 'instructor' || currentUser?.role === 'admin';
+
+  const course = await getCourseBySlug(slug, { allowDraft: isInstructorOrAdmin });
   if (!course) notFound();
 
-  const currentUser = await getCurrentUser();
   let enrollment = null;
   if (currentUser?.id) {
     try {
@@ -115,6 +117,24 @@ export default async function CourseDetailPage({ params }: PageProps) {
       />
 
       <div className="max-w-6xl mx-auto">
+        {/* Draft/In-Review Preview Banner */}
+        {course.status !== 'published' && (
+          <div className="mb-6 p-4 rounded-[6px] bg-amber-50 border border-amber-300 text-amber-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+            <div className="flex items-center gap-2">
+              <span className="font-mono font-bold uppercase tracking-wider bg-amber-200 text-amber-900 px-2 py-0.5 rounded text-[10px]">
+                {course.status.replace('_', ' ')} Mode
+              </span>
+              <span>This course is currently not published to the public catalog. You are previewing it as an instructor.</span>
+            </div>
+            <Link
+              href={`/instructor/courses/${course.id}/edit`}
+              className="font-mono font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
+            >
+              ← Return to Course Studio
+            </Link>
+          </div>
+        )}
+
         {/* Navigation Breadcrumb */}
         <div className="flex items-center gap-2 text-xs font-mono text-[var(--text-secondary)] mb-6">
           <Link href="/courses" className="hover:text-[var(--text-primary)]">
