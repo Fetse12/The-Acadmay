@@ -2,7 +2,7 @@ import Link from 'next/link';
 import type { Metadata } from 'next';
 import { CheckCircle2, ArrowRight } from 'lucide-react';
 
-export const metadata: Metadata = { title: 'Email Verification | The Academy' };
+export const metadata: Metadata = { title: 'Email Verification | Timhirt Academy' };
 
 export default async function VerifyEmailPage({
   searchParams,

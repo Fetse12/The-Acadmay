@@ -6,8 +6,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="w-full max-w-md">
         <div className="text-center mb-8">
           <Link href="/" className="inline-block">
-            <span className="font-serif font-bold text-2xl text-[var(--text-primary)] tracking-tight">
-              The Academy
+            <span className="font-heading font-bold text-2xl text-[var(--brand)] tracking-tight">
+              Timhirt Academy
             </span>
           </Link>
           <div className="text-xs font-mono text-[var(--text-secondary)] mt-1">

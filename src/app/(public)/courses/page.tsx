@@ -18,24 +18,29 @@ interface CatalogPageProps {
     q?: string;
     category?: string;
     tag?: string;
+    language?: string;
   }>;
 }
 
 export default async function CatalogPage({ searchParams }: CatalogPageProps) {
-  const { level, search, q, category, tag } = await searchParams;
+  const { level, search, q, category, tag, language } = await searchParams;
   const searchQuery = (q || search || '').trim() || undefined;
 
   const [{ courses, allPublishedCount }, { categories }] = await Promise.all([
-    getPublishedCourses({ level, search: searchQuery, category, tag }),
+    getPublishedCourses({ level, search: searchQuery, category, tag, language }),
     getCatalogCategoriesAndTags(),
   ]);
 
-  const buildFilterHref = (overrides: { level?: string; category?: string }) => {
+  const buildFilterHref = (overrides: { level?: string; category?: string; language?: string }) => {
     const params = new URLSearchParams();
     const nextLevel = overrides.level !== undefined ? overrides.level : level;
     const nextCategory = overrides.category !== undefined ? overrides.category : category;
+    const nextLanguage = overrides.language !== undefined ? overrides.language : language;
+
     if (nextLevel) params.set('level', nextLevel);
     if (nextCategory) params.set('category', nextCategory);
+    if (nextLanguage) params.set('language', nextLanguage);
+    if (tag) params.set('tag', tag);
     if (searchQuery) params.set('q', searchQuery);
     const qs = params.toString();
     return qs ? `/courses?${qs}` : '/courses';
@@ -65,13 +70,13 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
           </Link>
         </div>
 
-        {/* Category & Level Filter Bar */}
+        {/* Category & Level & Language Filter Bar */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
             <Link
               href="/courses"
               className={`px-3.5 py-1.5 rounded-[4px] border no-underline transition-colors ${
-                !level && !category && !tag && !searchQuery
+                !level && !category && !tag && !searchQuery && !language
                   ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
                   : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
               }`}
@@ -91,6 +96,33 @@ export default async function CatalogPage({ searchParams }: CatalogPageProps) {
                 {lvl}
               </Link>
             ))}
+          </div>
+
+          {/* Language Filter */}
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
+            <span className="text-[var(--mut)] mr-1">Language:</span>
+            {[
+              { code: '', label: 'All' },
+              { code: 'en', label: 'English' },
+              { code: 'am', label: 'አማርኛ (Amharic)' },
+              { code: 'om', label: 'Afaan Oromoo' },
+              { code: 'ti', label: 'ትግርኛ' },
+            ].map((langItem) => {
+              const isActive = (language || '') === langItem.code;
+              return (
+                <Link
+                  key={langItem.code || 'all'}
+                  href={buildFilterHref({ language: isActive && langItem.code ? '' : langItem.code })}
+                  className={`px-3 py-1 rounded-[4px] border no-underline transition-colors ${
+                    isActive
+                      ? 'bg-[var(--brand)] text-white border-[var(--brand)]'
+                      : 'bg-[var(--bg)] text-[var(--ink)] border-[var(--line)] hover:border-[var(--brand)]'
+                  }`}
+                >
+                  {langItem.label}
+                </Link>
+              );
+            })}
           </div>
 
           {categories.length > 0 && (

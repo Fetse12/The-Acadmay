@@ -15,14 +15,31 @@ interface PageProps {
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
   const course = await getCourseBySlug(slug);
-  if (!course) return { title: 'Course Not Found' };
+  if (!course) return { title: 'Course Not Found | Timhirt Academy' };
+
+  const description = course.subtitle ?? course.description.slice(0, 160);
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://the-acadmay.vercel.app';
+  const url = `${siteUrl}/courses/${slug}`;
 
   return {
     title: course.title,
-    description: course.subtitle ?? course.description.slice(0, 160),
+    description,
+    alternates: {
+      canonical: `/courses/${slug}`,
+    },
     openGraph: {
-      title: course.title,
-      description: course.subtitle ?? course.description.slice(0, 160),
+      title: `${course.title} | Timhirt Academy`,
+      description,
+      url,
+      siteName: 'Timhirt Academy',
+      locale: course.language === 'am' ? 'am_ET' : 'en_ET',
+      type: 'article',
+      images: course.thumbnailUrl ? [{ url: course.thumbnailUrl, width: 1200, height: 630, alt: course.title }] : [],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${course.title} | Timhirt Academy`,
+      description,
       images: course.thumbnailUrl ? [course.thumbnailUrl] : [],
     },
   };
@@ -58,23 +75,35 @@ export default async function CourseDetailPage({ params }: PageProps) {
   const isFree = course.priceMinor === 0;
 
   // Schema.org Course Structured Data (FR-CAT-06)
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://the-acadmay.vercel.app';
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Course',
     name: course.title,
     description: course.subtitle || course.description,
+    inLanguage: course.language || 'en',
     provider: {
-      '@type': 'Organization',
-      name: process.env.NEXT_PUBLIC_APP_NAME || 'The Academy',
+      '@type': 'EducationalOrganization',
+      name: 'Timhirt Academy',
+      url: siteUrl,
     },
     instructor: {
       '@type': 'Person',
       name: course.instructor.name,
+      image: course.instructor.avatarUrl || undefined,
     },
+    educationalCredentialAwarded: 'Verifiable Certificate of Completion',
+    timeRequired: `PT${totalHours}H${totalMins}M`,
+    coursePrerequisites: course.prerequisites || [],
+    about: (course.outcomes || []).map((outcome: string) => ({
+      '@type': 'Thing',
+      name: outcome,
+    })),
     offers: {
       '@type': 'Offer',
       price: isFree ? '0' : (course.priceMinor / 100).toFixed(2),
       priceCurrency: course.currency,
+      availability: 'https://schema.org/InStock',
     },
   };
 

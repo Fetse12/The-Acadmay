@@ -38,7 +38,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <div className="p-5 border-b border-zinc-800">
             <Link href="/" className="font-serif font-bold text-lg text-white flex items-center gap-2">
               <ShieldAlert className="w-5 h-5 text-[var(--accent-primary)]" />
-              <span>{process.env.NEXT_PUBLIC_APP_NAME ?? 'The Academy'}</span>
+              <span>{process.env.NEXT_PUBLIC_APP_NAME ?? 'Timhirt Academy'}</span>
             </Link>
             <div className="text-[10px] font-mono uppercase text-teal-400 mt-1 font-semibold tracking-wider">
               Administration Console

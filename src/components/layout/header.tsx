@@ -6,7 +6,7 @@ export function Header({ user }: { user?: { name?: string | null; email?: string
     <header className="border-b bg-background sticky top-0 z-40">
       <div className="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
         <Link href="/" className="font-bold text-xl text-primary">
-          Online Academy
+          Timhirt Academy
         </Link>
         <div className="flex items-center gap-4">
           <Link href="/courses" className="text-sm font-medium hover:text-primary">
