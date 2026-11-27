@@ -19,6 +19,8 @@ import {
   Share2,
   Bookmark,
   CheckCircle2,
+  WifiOff,
+  Volume2,
 } from 'lucide-react';
 
 interface LessonItem {
@@ -89,6 +91,25 @@ export function LessonFocusView({
   const [savingProgress, setSavingProgress] = useState(false);
   const [progressPercent, setProgressPercent] = useState(initialProgressPercent);
   const [activeTab, setActiveTab] = useState<'about' | 'quiz' | 'resources' | 'outline'>('about');
+
+  // Low-Data Mode & Resume state
+  const [dataSaver, setDataSaver] = useState(false);
+  const [resumePosition, setResumePosition] = useState(initialLastPosition || 0);
+  const [savedOffline, setSavedOffline] = useState(false);
+
+  useEffect(() => {
+    try {
+      const storedPos = localStorage.getItem(`lesson_pos_${currentLesson.id}`);
+      if (storedPos) {
+        const parsed = parseInt(storedPos, 10);
+        if (parsed > 10) setResumePosition(parsed);
+      }
+      const isOffline = localStorage.getItem(`lesson_offline_${currentLesson.id}`);
+      if (isOffline) setSavedOffline(true);
+    } catch {
+      // Ignore localStorage errors
+    }
+  }, [currentLesson.id]);
 
   // Flattened lesson list for prev/next
   const allLessons = modules.flatMap((m) =>
@@ -185,7 +206,21 @@ export function LessonFocusView({
             </span>
           </div>
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setDataSaver(!dataSaver)}
+              className={`px-3 py-1 rounded-[4px] font-mono text-[11px] font-semibold flex items-center gap-1.5 transition-all ${
+                dataSaver
+                  ? 'bg-[var(--warn)] text-white'
+                  : 'bg-white/10 text-white/80 hover:bg-white/20 border border-white/20'
+              }`}
+              title="Toggle low-data / audio mode to save mobile data"
+            >
+              <WifiOff className="w-3.5 h-3.5" />
+              <span>{dataSaver ? 'Low-Data Mode ON' : 'Data Saver'}</span>
+            </button>
+
             <span className="text-white/60 hidden md:inline">
               Lesson {currentIndex + 1} of {totalLessonsCount}
             </span>
@@ -211,7 +246,32 @@ export function LessonFocusView({
             <div className="lg:col-span-8 space-y-5">
               {/* Responsive Video Container */}
               <div className="aspect-video w-full rounded-[8px] overflow-hidden bg-black border border-white/10 shadow-2xl relative">
-                {currentLesson.type === 'video' ? (() => {
+                {dataSaver && currentLesson.type === 'video' ? (
+                  <div className="w-full h-full flex flex-col items-center justify-center p-8 text-center space-y-4 bg-[#0F172A]">
+                    <div className="w-12 h-12 rounded-full bg-[var(--warn-50)] text-[var(--warn)] flex items-center justify-center">
+                      <Volume2 className="w-6 h-6" />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="font-heading text-lg font-semibold text-white">
+                        Low-Data / Audio Mode Active
+                      </h3>
+                      <p className="text-xs text-white/70 max-w-sm">
+                        Optimized for East African 3G/4G mobile networks. Streaming audio only to minimize bandwidth usage.
+                      </p>
+                    </div>
+                    {currentLesson.videoRef && (currentLesson.videoRef.startsWith('/') || currentLesson.videoRef.includes('/uploads/')) ? (
+                      <audio controls src={currentLesson.videoRef} className="w-full max-w-md pt-2" />
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setDataSaver(false)}
+                        className="bg-white/10 hover:bg-white/20 text-white text-xs px-4 py-2 rounded font-semibold transition-colors"
+                      >
+                        Switch to Full Video Stream
+                      </button>
+                    )}
+                  </div>
+                ) : currentLesson.type === 'video' ? (() => {
                   const ref = currentLesson.videoRef || '';
                   const isDirectVideo =
                     ref.startsWith('/') ||

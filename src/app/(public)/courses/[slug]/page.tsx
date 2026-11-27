@@ -2,6 +2,7 @@ import { getCourseBySlug } from '@/modules/catalog';
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Image from 'next/image';
 import { getCurrentUser } from '@/lib/auth';
 import { checkEnrollment } from '@/modules/enrollment';
 import { formatMoney } from '@/lib/utils';
@@ -297,11 +298,14 @@ export default async function CourseDetailPage({ params }: PageProps) {
           <div className="lg:col-span-4 sticky top-6">
             <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-6 shadow-[0_4px_12px_rgba(24,24,27,0.04)] space-y-6">
               {course.thumbnailUrl && (
-                <div className="aspect-video w-full rounded-[6px] overflow-hidden border border-[var(--border-default)] bg-[var(--bg-muted)]">
-                  <img
+                <div className="aspect-video w-full rounded-[6px] overflow-hidden border border-[var(--border-default)] bg-[var(--bg-muted)] relative">
+                  <Image
                     src={course.thumbnailUrl}
                     alt={course.title}
-                    className="w-full h-full object-cover"
+                    fill
+                    sizes="(max-width: 1024px) 100vw, 350px"
+                    priority
+                    className="object-cover"
                   />
                 </div>
               )}

@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { formatMoney } from '@/lib/utils';
 
 export interface CourseCardProps {
@@ -45,10 +46,12 @@ export function CourseCard({
         {/* Thumbnail 16:9 */}
         <div className="aspect-video w-full bg-[var(--bg-muted)] relative overflow-hidden border-b border-[var(--border-default)]">
           {thumbnailUrl ? (
-            <img
+            <Image
               src={thumbnailUrl}
               alt={title}
-              className="object-cover w-full h-full group-hover:scale-[1.02] transition-transform duration-150 ease-out"
+              fill
+              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              className="object-cover group-hover:scale-[1.02] transition-transform duration-150 ease-out"
               loading="lazy"
             />
           ) : (
