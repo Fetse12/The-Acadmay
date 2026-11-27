@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { z } from 'zod';
 import { nanoid } from 'nanoid';
 import argon2 from 'argon2';
+import { rateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,14 @@ const registerSchema = z.object({
 
 export async function POST(request: Request) {
   try {
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'anonymous';
+    const rl = rateLimit({ key: `register:${ip}`, limit: 5, windowMs: 60000 });
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: 'Too many registration attempts. Please wait 60 seconds.' },
+        { status: 429, headers: { 'Retry-After': Math.ceil((rl.resetAt - Date.now()) / 1000).toString() } }
+      );
+    }
     let body: any = {};
     const contentType = request.headers.get('content-type') || '';
     

@@ -3,8 +3,15 @@ import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { initializeMelapaysPayment } from '@/modules/commerce/infra/payment-gateways/melapays';
 import { nanoid } from 'nanoid';
+import { z } from 'zod';
+import { rateLimit } from '@/lib/rate-limit';
 
 export const dynamic = 'force-dynamic';
+
+const checkoutSchema = z.object({
+  courseSlug: z.string().min(1, 'courseSlug is required'),
+  couponCode: z.string().optional(),
+});
 
 function resolveOrigin(request: Request): string {
   const fwdHost = request.headers.get('x-forwarded-host');
@@ -28,10 +35,19 @@ export async function POST(request: Request) {
     }
 
     const body = await request.json();
-    const { courseSlug, couponCode } = body;
+    const parsed = checkoutSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid input' }, { status: 400 });
+    }
+    const { courseSlug, couponCode } = parsed.data;
 
-    if (!courseSlug) {
-      return NextResponse.json({ error: 'courseSlug is required' }, { status: 400 });
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || currentUser.id;
+    const rl = rateLimit({ key: `checkout:${ip}`, limit: 10, windowMs: 60000 });
+    if (!rl.success) {
+      return NextResponse.json(
+        { error: 'Too many checkout attempts. Please wait a moment.' },
+        { status: 429, headers: { 'Retry-After': Math.ceil((rl.resetAt - Date.now()) / 1000).toString() } }
+      );
     }
 
     // Ensure real user row exists in Postgres (supports demo users too)
