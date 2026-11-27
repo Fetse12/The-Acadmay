@@ -9,8 +9,6 @@ import {
   generateCertificateSignature,
 } from '../domain/certificate-crypto';
 
-export * from './verify-certificate';
-
 export async function issueCertificate(userId: string, courseId: string) {
   const enrollment = await db.enrollment.findUnique({
     where: { userId_courseId: { userId, courseId } },

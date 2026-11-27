@@ -3,7 +3,7 @@
 import React, { useState, use } from 'react';
 import Link from 'next/link';
 import { Lock, CheckCircle2, AlertCircle } from 'lucide-react';
-import { resetPassword } from '@/modules/identity';
+import { resetPassword } from '@/modules/identity/application/reset-password';
 
 interface PageProps {
   searchParams: Promise<{ token?: string }>;

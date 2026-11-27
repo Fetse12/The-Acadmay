@@ -3,7 +3,7 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Mail, CheckCircle2, AlertCircle } from 'lucide-react';
-import { requestPasswordReset } from '@/modules/identity';
+import { requestPasswordReset } from '@/modules/identity/application/reset-password';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
