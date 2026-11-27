@@ -1,12 +1,12 @@
 'use client';
+
 import React, { useState } from 'react';
 import { signIn } from 'next-auth/react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { GraduationCap, BookOpen, ShieldCheck, ArrowRight } from 'lucide-react';
+import { GraduationCap, BookOpen, ShieldCheck, Mail, Lock, AlertCircle } from 'lucide-react';
 
 export function LoginFormClient() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = searchParams.get('callbackUrl') || '';
 
@@ -98,8 +98,8 @@ export function LoginFormClient() {
               <div className="text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--brand)] truncate">
                 Learner
               </div>
-              <div className="text-[11px] text-[var(--mut)] truncate">
-                Study Portal
+              <div className="text-[10px] text-[var(--mut)] font-mono truncate">
+                student@academy.com
               </div>
             </div>
           </button>
@@ -117,8 +117,8 @@ export function LoginFormClient() {
               <div className="text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--brand)] truncate">
                 Instructor
               </div>
-              <div className="text-[11px] text-[var(--mut)] truncate">
-                Course Studio
+              <div className="text-[10px] text-[var(--mut)] font-mono truncate">
+                instructor@academy.com
               </div>
             </div>
           </button>
@@ -134,43 +134,60 @@ export function LoginFormClient() {
             </div>
             <div className="min-w-0">
               <div className="text-xs font-semibold text-[var(--ink)] group-hover:text-[var(--brand)] truncate">
-                Administrator
+                Admin
               </div>
-              <div className="text-[11px] text-[var(--mut)] truncate">
-                Operations
+              <div className="text-[10px] text-[var(--mut)] font-mono truncate">
+                admin@academy.com
               </div>
             </div>
           </button>
         </div>
       </div>
 
-      {/* Standard Form */}
-      <form onSubmit={handleCredentialsSubmit} className="space-y-4">
+      <div className="relative">
+        <div className="absolute inset-0 flex items-center">
+          <div className="w-full border-t border-[var(--line)]" />
+        </div>
+        <div className="relative flex justify-center text-xs">
+          <span className="bg-[var(--bg)] px-3 text-[var(--mut)] font-medium">Or sign in with email</span>
+        </div>
+      </div>
+
+      {/* Standard Form: works natively over HTTP POST without JavaScript, enhanced on client */}
+      <form
+        method="POST"
+        action="/api/auth/callback/credentials"
+        onSubmit={handleCredentialsSubmit}
+        className="space-y-4"
+      >
+        <input type="hidden" name="callbackUrl" value={callbackUrl} />
+
         {error && (
-          <div className="p-3 rounded-[4px] bg-[var(--bad-50)] border border-[var(--bad)] text-xs text-[var(--bad)]">
-            {error}
+          <div className="p-3 bg-[var(--bad-50)] border border-[var(--bad)]/20 text-[var(--bad)] text-xs rounded-[4px] flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
-        <div className="space-y-1.5 text-left">
-          <label className="text-xs font-semibold text-[var(--ink)] block">
-            Email address
-          </label>
-          <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="student@academy.com"
-            required
-            className="w-full h-11 px-3 text-sm bg-[var(--bg)] border border-[#9AA3B5] rounded-[4px] focus:outline-none focus:ring-2 focus:ring-[var(--brand)] text-[var(--ink)]"
-          />
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-[var(--ink)]">Email address</label>
+          <div className="relative">
+            <Mail className="w-4 h-4 text-[var(--mut)] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="email"
+              name="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="name@example.com"
+              className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-[4px] pl-9 pr-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
+            />
+          </div>
         </div>
 
-        <div className="space-y-1.5 text-left">
-          <div className="flex justify-between items-center">
-            <label className="text-xs font-semibold text-[var(--ink)]">
-              Password
-            </label>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-semibold text-[var(--ink)]">Password</label>
             <Link
               href="/forgot-password"
               className="text-xs text-[var(--slate)] hover:underline"
@@ -178,22 +195,26 @@ export function LoginFormClient() {
               Forgot password?
             </Link>
           </div>
-          <input
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            required
-            className="w-full h-11 px-3 text-sm bg-[var(--bg)] border border-[#9AA3B5] rounded-[4px] focus:outline-none focus:ring-2 focus:ring-[var(--brand)] text-[var(--ink)]"
-          />
+          <div className="relative">
+            <Lock className="w-4 h-4 text-[var(--mut)] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="password"
+              name="password"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-[4px] pl-9 pr-3 py-2 text-xs text-[var(--ink)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
+            />
+          </div>
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="w-full h-11 bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-sm font-semibold rounded-[4px] transition-colors flex items-center justify-center gap-2"
+          className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold py-2.5 rounded-[4px] transition-colors disabled:opacity-50"
         >
-          {loading ? 'Authenticating...' : 'Sign in to platform'}
+          {loading ? 'Signing in...' : 'Sign In'}
         </button>
       </form>
     </div>

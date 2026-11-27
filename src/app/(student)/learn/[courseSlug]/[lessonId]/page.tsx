@@ -4,6 +4,7 @@ import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import { LessonFocusView } from './lesson-focus-view';
 import { checkEnrollment } from '@/modules/enrollment';
+import { resolveLessonAccess } from '@/modules/learning/application/resolve-lesson-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -98,11 +99,32 @@ export default async function CoursePlayerPage({ params }: PageProps) {
   }
 
   const allLessons = course.modules.flatMap((m: any) => m.lessons);
-  let currentLesson = allLessons.find((l: any) => l.id === lessonId);
-  if (!currentLesson) {
-    currentLesson = allLessons[0];
-  }
+  const currentLesson = allLessons.find((l: any) => l.id === lessonId);
   if (!currentLesson) notFound();
+
+  // Enforce Section 6 Access Hierarchy
+  const accessUser = {
+    id: user.id,
+    role: user.role || 'student',
+    status: user.status || 'active',
+  };
+
+  const resolved = await resolveLessonAccess(currentLesson.id, accessUser);
+  if (!resolved.decision.allowed) {
+    if (resolved.decision.status === 404) notFound();
+    if (resolved.decision.status === 401) {
+      redirect(`/login?callbackUrl=${encodeURIComponent(`/learn/${courseSlug}/${currentLesson.id}`)}`);
+    }
+    if (resolved.decision.status === 403) {
+      if (resolved.decision.reason === 'ENROLLMENT_REQUIRED') {
+        redirect(`/courses/${courseSlug}?enroll=required`);
+      }
+      if (resolved.decision.reason === 'LOCKED') {
+        redirect(`/courses/${courseSlug}?locked=true`);
+      }
+      redirect(`/courses/${courseSlug}`);
+    }
+  }
 
   return (
     <LessonFocusView
