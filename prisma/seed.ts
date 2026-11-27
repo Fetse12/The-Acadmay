@@ -219,6 +219,13 @@ async function main() {
       instructorId: meron.id,
       categoryId: catBusiness.id,
       tagId: tagAccounting.id,
+      outcomes: [
+        'Set up general ledgers and double-entry accounts for Ethiopian SMEs',
+        'Calculate Ethiopian VAT and submit monthly revenue declarations',
+        'Process employee payroll with accurate withholding tax compliance',
+        'Perform end-of-year financial closing and balance sheet reconciliation',
+      ],
+      prerequisites: ['Basic arithmetic and numeracy', 'No prior accounting background required'],
       lessons: [
         {
           id: 'lesson-demo-course-sba-1',
@@ -253,6 +260,13 @@ async function main() {
       instructorId: dawit.id,
       categoryId: catDesign.id,
       tagId: tagUiDesign.id,
+      outcomes: [
+        'Apply visual hierarchy and typography rules in digital product design',
+        'Design accessible high-contrast UI systems conforming to WCAG standards',
+        'Translate Figma component libraries into responsive semantic HTML & CSS',
+        'Build mobile-first layout architectures optimized for low-bandwidth networks',
+      ],
+      prerequisites: ['Familiarity with standard computer usage and web browsing'],
       lessons: [
         { id: 'lesson-demo-course-wdf-1', title: 'Visual Hierarchy & Typography Rules', type: LessonType.video, durationSeconds: 720, isPreview: true },
         { id: 'lesson-demo-course-wdf-2', title: 'Color Theory and High-Contrast Accessibility', type: LessonType.text, durationSeconds: 840, isPreview: false },
@@ -273,6 +287,13 @@ async function main() {
       instructorId: selam.id,
       categoryId: catAgri.id,
       tagId: tagFarming.id,
+      outcomes: [
+        'Deploy micro-drip and solar irrigation systems suited for East African conditions',
+        'Implement soil moisture conservation and organic composting methods',
+        'Integrate mobile weather alerts into crop seasonal planting calendars',
+        'Reduce post-harvest storage losses using low-cost ventilated techniques',
+      ],
+      prerequisites: ['Interest in agricultural technology and sustainable farming practices'],
       lessons: [
         { id: 'lesson-demo-course-csf-1', title: 'Water Harvesting & Drip Irrigation Fundamentals', type: LessonType.video, durationSeconds: 540, isPreview: false },
         { id: 'lesson-demo-course-csf-2', title: 'Soil Nutrition and Organic Composting', type: LessonType.text, durationSeconds: 650, isPreview: false },
@@ -292,6 +313,13 @@ async function main() {
       instructorId: sara.id,
       categoryId: catDesign.id,
       tagId: tagNextjs.id,
+      outcomes: [
+        'Architect scalable applications using Next.js App Router and React Server Components',
+        'Model complex PostgreSQL relational schemas and migrations with Prisma ORM',
+        'Integrate resilient payment webhooks and idempotent transactions with Melapays and Chapa',
+        'Implement cryptographically signed credential verification and role-based access control',
+      ],
+      prerequisites: ['Foundational understanding of modern JavaScript (ES6+)', 'Basic command line and Git familiarity'],
       lessons: [
         { id: 'lesson-demo-course-nextjs-1', title: 'App Router Architecture & Server Components', type: LessonType.video, durationSeconds: 900, isPreview: true },
         {
@@ -326,6 +354,8 @@ async function main() {
         language: c.language,
         isFeatured: c.isFeatured,
         instructorId: c.instructorId,
+        outcomes: c.outcomes || [],
+        prerequisites: c.prerequisites || [],
         status: 'published',
       },
       create: {
@@ -339,6 +369,8 @@ async function main() {
         priceMinor: c.priceMinor,
         currency: c.currency,
         isFeatured: c.isFeatured,
+        outcomes: c.outcomes || [],
+        prerequisites: c.prerequisites || [],
         status: 'published',
         publishedAt: new Date(),
         instructorId: c.instructorId,

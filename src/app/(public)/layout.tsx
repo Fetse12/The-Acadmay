@@ -75,15 +75,48 @@ export default async function PublicLayout({ children }: { children: React.React
 
       {/* Footer */}
       <footer className="border-t border-[var(--line)] bg-[var(--soft)] py-12">
-        <div className="max-w-6xl mx-auto px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[var(--mut)]">
-          <div>
-            <span className="font-heading font-semibold text-[var(--brand)] text-sm">Timhirt Academy</span>
-            <p className="mt-0.5">Professional education for Ethiopia and East Africa.</p>
-          </div>
-          <div className="flex items-center gap-6">
-            <Link href="/courses" className="hover:underline">Catalog</Link>
-            <Link href="/verify" className="hover:underline">Verify Credential</Link>
-            <Link href="/login" className="hover:underline">Instructor Portal</Link>
+        <div className="max-w-6xl mx-auto px-6 space-y-8">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-8 text-xs text-[var(--mut)]">
+            <div className="md:col-span-2 space-y-2">
+              <span className="font-heading font-semibold text-[var(--brand)] text-base">Timhirt Academy</span>
+              <p className="max-w-sm leading-relaxed">
+                Professional online academy providing industry-accredited curriculum, technical labs, and verifiable credentials for Ethiopia and East Africa.
+              </p>
+              <p className="text-[11px] text-[var(--mut)] pt-2">
+                © {new Date().getFullYear()} Timhirt Academy. All rights reserved.
+              </p>
+            </div>
+
+            <div className="space-y-2.5">
+              <span className="font-heading font-semibold text-[var(--ink)] block uppercase tracking-wider text-[11px]">
+                Curriculum & Registry
+              </span>
+              <ul className="space-y-1.5">
+                <li><Link href="/courses" className="hover:text-[var(--brand)] hover:underline">Course Catalog</Link></li>
+                <li><Link href="/verify" className="hover:text-[var(--brand)] hover:underline">Verify Credential</Link></li>
+                <li>
+                  <Link
+                    href={user?.role === 'instructor' || user?.role === 'admin' ? '/instructor' : '/login?callbackUrl=/instructor'}
+                    className="hover:text-[var(--brand)] hover:underline"
+                  >
+                    Instructor Studio
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2.5">
+              <span className="font-heading font-semibold text-[var(--ink)] block uppercase tracking-wider text-[11px]">
+                Trust & Institutional
+              </span>
+              <ul className="space-y-1.5">
+                <li><Link href="/about" className="hover:text-[var(--brand)] hover:underline">About Us</Link></li>
+                <li><Link href="/contact" className="hover:text-[var(--brand)] hover:underline">Contact Support</Link></li>
+                <li><Link href="/terms" className="hover:text-[var(--brand)] hover:underline">Terms of Service</Link></li>
+                <li><Link href="/privacy" className="hover:text-[var(--brand)] hover:underline">Privacy Policy</Link></li>
+                <li><Link href="/refunds" className="hover:text-[var(--brand)] hover:underline">Refund Policy</Link></li>
+              </ul>
+            </div>
           </div>
         </div>
       </footer>

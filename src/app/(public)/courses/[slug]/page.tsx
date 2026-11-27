@@ -161,6 +161,43 @@ export default async function CourseDetailPage({ params }: PageProps) {
               </div>
             </div>
 
+            {/* Course Learning Outcomes (Section 4) */}
+            {course.outcomes && course.outcomes.length > 0 && (
+              <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-6 lg:p-8 space-y-4">
+                <h2 className="font-heading text-xl font-semibold text-[var(--brand)] flex items-center gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-[var(--ok)]" />
+                  What You Will Learn
+                </h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                  {course.outcomes.map((outcome: string, idx: number) => (
+                    <div key={idx} className="flex items-start gap-2.5 text-xs text-[var(--ink)]">
+                      <CheckCircle2 className="w-4 h-4 text-[var(--ok)] shrink-0 mt-0.5" />
+                      <span>{outcome}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Prerequisites */}
+            <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-6 lg:p-8 space-y-3">
+              <h2 className="font-heading text-xl font-semibold text-[var(--brand)] flex items-center gap-2">
+                <Award className="w-5 h-5 text-[var(--slate)]" />
+                Prerequisites & Requirements
+              </h2>
+              {course.prerequisites && course.prerequisites.length > 0 ? (
+                <ul className="list-disc pl-5 space-y-1.5 text-xs text-[var(--mut)]">
+                  {course.prerequisites.map((req: string, idx: number) => (
+                    <li key={idx}>{req}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-xs text-[var(--mut)]">
+                  No prior experience required. All foundational concepts are introduced from first principles.
+                </p>
+              )}
+            </div>
+
             {/* Syllabus Accordion / Outline */}
             <div className="space-y-4">
               <div className="flex items-baseline justify-between">
@@ -231,17 +268,25 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
             {/* Instructor Profile Card */}
             <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] p-6 flex flex-col sm:flex-row items-start gap-4">
-              <div className="w-12 h-12 rounded-full bg-[var(--bg-muted)] border border-[var(--border-default)] flex items-center justify-center font-serif text-lg font-bold text-[var(--accent-primary)] flex-shrink-0">
+              <div className="w-14 h-14 rounded-full bg-[var(--brand-50)] border border-[var(--sand-2)] flex items-center justify-center font-heading text-xl font-bold text-[var(--brand)] flex-shrink-0">
                 {course.instructor.name.charAt(0)}
               </div>
-              <div className="space-y-1">
-                <span className="text-xs font-mono uppercase text-[var(--text-secondary)]">
-                  {course.instructor.instructorProfile?.headline || 'Course Instructor'}
-                </span>
-                <h4 className="font-serif font-semibold text-lg text-[var(--text-primary)]">
+              <div className="space-y-1.5 flex-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-mono uppercase text-[var(--slate)] font-semibold">
+                    {course.instructor.instructorProfile?.headline || 'Faculty Member'}
+                  </span>
+                  <Link
+                    href={`/instructors/${course.instructor.id}`}
+                    className="text-xs font-semibold text-[var(--brand)] hover:underline inline-flex items-center gap-1"
+                  >
+                    Public Faculty Profile →
+                  </Link>
+                </div>
+                <h4 className="font-heading font-semibold text-lg text-[var(--ink)]">
                   {course.instructor.name}
                 </h4>
-                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                <p className="text-xs text-[var(--mut)] leading-relaxed">
                   {course.instructor.bio || 'Instructor at Timhirt Academy.'}
                 </p>
               </div>
