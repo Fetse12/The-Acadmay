@@ -13,6 +13,7 @@ const mockUser = (id: string, role: Role = 'student'): User => ({
   avatarUrl: null,
   bio: null,
   locale: 'en',
+  tokenVersion: 1,
   createdAt: new Date(),
   updatedAt: new Date(),
 });

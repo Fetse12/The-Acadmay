@@ -152,10 +152,17 @@ export async function fulfillPaidOrder(params: {
   if (!order) return null;
 
   const firstLessonId = order.course?.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
-  const summary = {
+  const summary: {
+    order: typeof order;
+    courseSlug?: string;
+    firstLessonId?: string;
+    alreadyPaid?: boolean;
+    flagged?: boolean;
+  } = {
     order,
     courseSlug: order.course?.slug,
     firstLessonId,
+    flagged: false,
   };
 
   if (order.status === 'paid') return { ...summary, alreadyPaid: true };

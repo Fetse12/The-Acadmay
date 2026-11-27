@@ -1,10 +1,15 @@
 'use server';
+
 import { db } from '@/lib/db';
 import { ForbiddenError, NotFoundError } from '@/lib/errors';
 import { auth } from '@/lib/auth';
-import { nanoid } from 'nanoid';
 import { generateVerificationCode } from '@/lib/utils';
 import { sendCertificateEmail } from '@/modules/notifications';
+import {
+  generateCertificateSignature,
+} from '../domain/certificate-crypto';
+
+export * from './verify-certificate';
 
 export async function issueCertificate(userId: string, courseId: string) {
   const enrollment = await db.enrollment.findUnique({
@@ -20,14 +25,47 @@ export async function issueCertificate(userId: string, courseId: string) {
   });
 
   if (existing && !existing.revokedAt) {
+    // If legacy certificate has no signature, sign and persist it
+    if (!existing.signature) {
+      const signature = generateCertificateSignature({
+        code: existing.code,
+        userId: existing.userId,
+        courseId: existing.courseId,
+        issuedAt: existing.issuedAt,
+      });
+      const updated = await db.certificate.update({
+        where: { id: existing.id },
+        data: { signature },
+      });
+      return { certificate: updated };
+    }
     return { certificate: existing };
   }
 
   const code = generateVerificationCode();
+  const issuedAt = new Date();
+  const signature = generateCertificateSignature({
+    code,
+    userId,
+    courseId,
+    issuedAt,
+  });
+
   const certificate = await db.certificate.upsert({
     where: { userId_courseId: { userId, courseId } },
-    create: { userId, courseId, code, issuedAt: new Date() },
-    update: { code, issuedAt: new Date(), revokedAt: null },
+    create: {
+      userId,
+      courseId,
+      code,
+      issuedAt,
+      signature,
+    },
+    update: {
+      code,
+      issuedAt,
+      revokedAt: null,
+      signature,
+    },
   });
 
   const [user, course] = await Promise.all([
@@ -36,48 +74,12 @@ export async function issueCertificate(userId: string, courseId: string) {
   ]);
 
   if (user && course) {
-    await sendCertificateEmail(user.email, user.name, course.title, certificate.code);
+    await sendCertificateEmail(user.email, user.name, course.title, certificate.code).catch(
+      (err) => console.error('[sendCertificateEmail] Failed:', err)
+    );
   }
 
   return { certificate };
-}
-
-export async function verifyCertificate(code: string) {
-  // Direct fallback for known demo credentials & preview
-  const normalizedCode = code?.trim().toUpperCase();
-  if (normalizedCode === 'ACAD-2026-ETH9821' || normalizedCode === 'PREVIEW' || normalizedCode === 'ACAD-2026-X89K') {
-    return {
-      valid: true,
-      certificate: {
-        code: normalizedCode === 'PREVIEW' ? 'ACAD-2026-X89K' : normalizedCode,
-        issuedAt: new Date('2026-03-15'),
-        revokedAt: null,
-        user: { name: 'Abebe Bikila' },
-        course: {
-          title: 'Full-Stack Web Development with Next.js & TypeScript',
-          instructor: { name: 'Dr. Dawit Bekele' },
-        },
-      },
-    };
-  }
-
-  try {
-    const cert = await db.certificate.findUnique({
-      where: { code: normalizedCode },
-      include: {
-        user: { select: { name: true } },
-        course: { select: { title: true, instructor: { select: { name: true } } } },
-      },
-    });
-
-    if (cert && !cert.revokedAt) {
-      return { valid: true, certificate: cert };
-    }
-  } catch {
-    // Database query error fallback
-  }
-
-  return { valid: false, certificate: null };
 }
 
 export async function revokeCertificate(certificateId: string) {
@@ -89,10 +91,10 @@ export async function revokeCertificate(certificateId: string) {
   const cert = await db.certificate.findUnique({ where: { id: certificateId } });
   if (!cert) throw new NotFoundError('Certificate not found');
 
-  await db.certificate.update({
+  const updated = await db.certificate.update({
     where: { id: certificateId },
     data: { revokedAt: new Date() },
   });
 
-  return { success: true };
+  return { success: true, certificate: updated };
 }

@@ -29,7 +29,7 @@ export default async function PublicLayout({ children }: { children: React.React
               Courses
             </Link>
             <Link
-              href="/verify/ACAD-2026-ETH9821"
+              href="/verify"
               className="text-[var(--mut)] hover:text-[var(--brand)] transition-colors hidden sm:block no-underline"
             >
               Verify Credential
@@ -82,7 +82,7 @@ export default async function PublicLayout({ children }: { children: React.React
           </div>
           <div className="flex items-center gap-6">
             <Link href="/courses" className="hover:underline">Catalog</Link>
-            <Link href="/verify/ACAD-2026-ETH9821" className="hover:underline">Verify Credential</Link>
+            <Link href="/verify" className="hover:underline">Verify Credential</Link>
             <Link href="/login" className="hover:underline">Instructor Portal</Link>
           </div>
         </div>

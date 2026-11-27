@@ -1,5 +1,6 @@
 import { PrismaClient, CourseLevel, LessonType, QuizStatus, GatingMode, QuestionType } from '@prisma/client';
 import argon2 from 'argon2';
+import { generateCertificateSignature } from '../src/modules/certification/domain/certificate-crypto';
 
 const prisma = new PrismaClient();
 
@@ -465,6 +466,85 @@ async function main() {
     }
 
     console.log(`✅ Course synced: ${createdCourse.title} (${c.lessons.length} lessons)`);
+  }
+
+  // 5. Seed Authentic Cryptographic Certificates
+  const fullstackCourse = await prisma.course.findUnique({
+    where: { slug: 'nextjs-fullstack' },
+  });
+  const taxCourse = await prisma.course.findUnique({
+    where: { slug: 'small-business-accounting' },
+  });
+
+  if (fullstackCourse && student) {
+    const validIssuedAt = new Date('2026-02-14T09:30:00.000Z');
+    const validSignature = generateCertificateSignature({
+      code: 'ACAD-2026-ETH9821',
+      userId: student.id,
+      courseId: fullstackCourse.id,
+      issuedAt: validIssuedAt,
+    });
+
+    await prisma.enrollment.upsert({
+      where: { userId_courseId: { userId: student.id, courseId: fullstackCourse.id } },
+      update: { status: 'completed', completedAt: validIssuedAt },
+      create: {
+        userId: student.id,
+        courseId: fullstackCourse.id,
+        status: 'completed',
+        completedAt: validIssuedAt,
+      },
+    });
+
+    await prisma.certificate.upsert({
+      where: { code: 'ACAD-2026-ETH9821' },
+      update: {
+        userId: student.id,
+        courseId: fullstackCourse.id,
+        issuedAt: validIssuedAt,
+        signature: validSignature,
+        revokedAt: null,
+      },
+      create: {
+        userId: student.id,
+        courseId: fullstackCourse.id,
+        code: 'ACAD-2026-ETH9821',
+        issuedAt: validIssuedAt,
+        signature: validSignature,
+      },
+    });
+    console.log('✅ Seeded authentic valid certificate: ACAD-2026-ETH9821');
+  }
+
+  if (taxCourse && student) {
+    const revokedIssuedAt = new Date('2025-10-01T12:00:00.000Z');
+    const revokedAt = new Date('2026-01-15T15:00:00.000Z');
+    const revokedSignature = generateCertificateSignature({
+      code: 'ACAD-2026-REVOKED1',
+      userId: student.id,
+      courseId: taxCourse.id,
+      issuedAt: revokedIssuedAt,
+    });
+
+    await prisma.certificate.upsert({
+      where: { code: 'ACAD-2026-REVOKED1' },
+      update: {
+        userId: student.id,
+        courseId: taxCourse.id,
+        issuedAt: revokedIssuedAt,
+        signature: revokedSignature,
+        revokedAt,
+      },
+      create: {
+        userId: student.id,
+        courseId: taxCourse.id,
+        code: 'ACAD-2026-REVOKED1',
+        issuedAt: revokedIssuedAt,
+        signature: revokedSignature,
+        revokedAt,
+      },
+    });
+    console.log('✅ Seeded revoked certificate: ACAD-2026-REVOKED1');
   }
 
   console.log('🎉 Database seed complete!');
