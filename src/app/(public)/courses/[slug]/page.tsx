@@ -124,14 +124,27 @@ export default async function CourseDetailPage({ params }: PageProps) {
               <span className="font-mono font-bold uppercase tracking-wider bg-amber-200 text-amber-900 px-2 py-0.5 rounded text-[10px]">
                 {course.status.replace('_', ' ')} Mode
               </span>
-              <span>This course is currently not published to the public catalog. You are previewing it as an instructor.</span>
+              <span>
+                {currentUser?.role === 'admin'
+                  ? 'You are previewing this course as an administrator. It is not yet published.'
+                  : 'This course is currently not published to the public catalog. You are previewing it as an instructor.'}
+              </span>
             </div>
-            <Link
-              href={`/instructor/courses/${course.id}/edit`}
-              className="font-mono font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
-            >
-              ← Return to Course Studio
-            </Link>
+            {currentUser?.role === 'admin' ? (
+              <Link
+                href="/admin/courses"
+                className="font-mono font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
+              >
+                ← Return to Admin Moderation
+              </Link>
+            ) : (
+              <Link
+                href={`/instructor/courses/${course.id}/edit`}
+                className="font-mono font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
+              >
+                ← Return to Course Studio
+              </Link>
+            )}
           </div>
         )}
 

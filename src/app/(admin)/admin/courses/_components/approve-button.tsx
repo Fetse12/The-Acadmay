@@ -25,17 +25,27 @@ export function ApproveButton({ courseId, courseTitle }: ApproveButtonProps) {
       const res = await fetch(`/api/admin/courses/${courseId}/publish`, {
         method: 'POST',
       });
-      const data = await res.json();
+
+      let data: any = null;
+      try {
+        data = await res.json();
+      } catch {
+        // non-JSON response (e.g. 500 HTML error page)
+      }
 
       if (!res.ok) {
-        setError(data?.error?.message ?? 'Failed to publish course.');
+        const msg =
+          data?.error?.message ??
+          data?.message ??
+          `Server returned ${res.status}. Check you are logged in as admin.`;
+        setError(msg);
         return;
       }
 
       setDone(true);
       router.refresh();
     } catch {
-      setError('Network error. Please try again.');
+      setError('Network error. Please check your connection and try again.');
     } finally {
       setLoading(false);
     }

@@ -11,9 +11,11 @@ export async function POST(
     const { id } = await params;
 
     const user = await getCurrentUser();
-    if (!user?.id || user.role !== 'admin') {
+    // role is stored as a custom claim on the session user object
+    const userRole = (user as any)?.role ?? user?.role;
+    if (!user?.id || userRole !== 'admin') {
       return NextResponse.json(
-        { error: { code: 'FORBIDDEN', message: 'Admin access required' } },
+        { error: { code: 'FORBIDDEN', message: 'Admin access required. Make sure you are logged in as an admin.' } },
         { status: 403 }
       );
     }
