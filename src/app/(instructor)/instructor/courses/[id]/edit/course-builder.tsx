@@ -270,12 +270,14 @@ export function CourseBuilderClient({ course }: CourseBuilderProps) {
         <OutlineEditor
           courseId={course.id}
           initialModules={modules}
+          onModulesChange={(updated) => setModules(updated)}
           onOutlineSaved={async () => {
+            // Re-fetch the outline from the correct endpoint to get DB-assigned IDs
             try {
-              const res = await fetch(`/api/instructor/courses/${course.id}`);
+              const res = await fetch(`/api/instructor/courses/${course.id}/outline`);
               if (res.ok) {
-                const updatedCourse = await res.json();
-                if (updatedCourse.modules) setModules(updatedCourse.modules);
+                const data = await res.json();
+                if (data?.modules) setModules(data.modules);
               }
             } catch {}
           }}

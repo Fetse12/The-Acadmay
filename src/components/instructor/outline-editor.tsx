@@ -28,12 +28,15 @@ interface OutlineEditorProps {
   courseId: string;
   initialModules?: ModuleData[];
   onOutlineSaved?: () => void;
+  /** Called immediately whenever local modules state changes (add/remove/reorder). */
+  onModulesChange?: (modules: ModuleData[]) => void;
 }
 
 export function OutlineEditor({
   courseId,
   initialModules = [],
   onOutlineSaved,
+  onModulesChange,
 }: OutlineEditorProps) {
   const [modules, setModules] = useState<ModuleData[]>(initialModules);
   const [editingLesson, setEditingLesson] = useState<{
@@ -44,6 +47,12 @@ export function OutlineEditor({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
+  // Helper: update modules state and immediately notify parent
+  const updateModules = (updated: ModuleData[]) => {
+    setModules(updated);
+    onModulesChange?.(updated);
+  };
+
   // Add Module
   const handleAddModule = () => {
     const newMod: ModuleData = {
@@ -52,13 +61,14 @@ export function OutlineEditor({
       lessons: [],
     };
     setModules([...modules, newMod]);
+    onModulesChange?.([...modules, newMod]);
   };
 
   // Remove Module
   const handleRemoveModule = (modIdx: number) => {
     if (!confirm('Are you sure you want to remove this module and all its lessons?')) return;
     const updated = modules.filter((_, i) => i !== modIdx).map((m, i) => ({ ...m, position: i }));
-    setModules(updated);
+    updateModules(updated);
   };
 
   // Move Module
@@ -68,7 +78,7 @@ export function OutlineEditor({
     const reordered = [...modules];
     const [moved] = reordered.splice(modIdx, 1);
     reordered.splice(targetIdx, 0, moved);
-    setModules(reordered.map((m, i) => ({ ...m, position: i })));
+    updateModules(reordered.map((m, i) => ({ ...m, position: i })));
   };
 
   // Add Lesson to Module
@@ -82,7 +92,7 @@ export function OutlineEditor({
       isPreview: false,
     };
     targetModule.lessons.push(newLesson);
-    setModules(updated);
+    updateModules(updated);
     setEditingLesson({ moduleIdx: modIdx, lessonIdx: targetModule.lessons.length - 1 });
   };
 
@@ -92,7 +102,7 @@ export function OutlineEditor({
     updated[modIdx].lessons = updated[modIdx].lessons
       .filter((_, i) => i !== lessonIdx)
       .map((l, i) => ({ ...l, position: i }));
-    setModules(updated);
+    updateModules(updated);
     if (editingLesson?.moduleIdx === modIdx && editingLesson?.lessonIdx === lessonIdx) {
       setEditingLesson(null);
     }
@@ -107,18 +117,18 @@ export function OutlineEditor({
     const [moved] = updated[modIdx].lessons.splice(lessonIdx, 1);
     updated[modIdx].lessons.splice(targetIdx, 0, moved);
     updated[modIdx].lessons = updated[modIdx].lessons.map((l, i) => ({ ...l, position: i }));
-    setModules(updated);
+    updateModules(updated);
   };
 
   // Save Lesson from LessonEditor
   const handleSaveLesson = (modIdx: number, lessonIdx: number, updatedLesson: LessonData) => {
     const updated = [...modules];
     updated[modIdx].lessons[lessonIdx] = updatedLesson;
-    setModules(updated);
+    updateModules(updated);
     setEditingLesson(null);
   };
 
-  // Save full outline to API
+  // Save full outline to API — also syncs DB-assigned IDs back into local state
   const handleSaveOutline = async () => {
     setSaving(true);
     setSaveSuccess(false);
@@ -132,6 +142,11 @@ export function OutlineEditor({
       if (!res.ok) {
         const errorData = await res.json();
         throw new Error(errorData?.error?.message || 'Failed to save curriculum outline');
+      }
+      const data = await res.json();
+      // Sync DB-assigned IDs back so subsequent saves correctly update (not duplicate) records
+      if (data?.modules) {
+        updateModules(data.modules);
       }
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
