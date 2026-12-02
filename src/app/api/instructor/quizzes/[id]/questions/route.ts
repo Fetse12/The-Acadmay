@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
-import { toApiError, UnauthorizedError, NotFoundError } from '@/lib/errors';
+import { getCurrentUser } from '@/lib/auth';
+import { toApiError, UnauthorizedError, ForbiddenError, NotFoundError } from '@/lib/errors';
 import { QuestionType } from '@prisma/client';
 
 export async function GET(
@@ -9,7 +9,19 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
+
     const { id: quizId } = await params;
+    const quiz = await db.quiz.findUnique({
+      where: { id: quizId },
+      include: { lesson: { include: { module: { include: { course: true } } } } },
+    });
+    if (!quiz) throw new NotFoundError('Quiz not found');
+    if (quiz.lesson.module.course.instructorId !== user.id && user.role !== 'admin') {
+      throw new ForbiddenError('Not your course');
+    }
+
     const questions = await db.question.findMany({
       where: { quizId },
       orderBy: { position: 'asc' },
@@ -32,11 +44,17 @@ export async function POST(
 ) {
   try {
     const { id: quizId } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
 
-    const quiz = await db.quiz.findUnique({ where: { id: quizId } });
+    const quiz = await db.quiz.findUnique({
+      where: { id: quizId },
+      include: { lesson: { include: { module: { include: { course: true } } } } },
+    });
     if (!quiz) throw new NotFoundError('Quiz not found');
+    if (quiz.lesson.module.course.instructorId !== user.id && user.role !== 'admin') {
+      throw new ForbiddenError('Not your course');
+    }
 
     const body = await request.json();
     const {

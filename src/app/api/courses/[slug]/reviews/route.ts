@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { toApiError, UnauthorizedError, NotFoundError } from '@/lib/errors';
 
 export async function GET(
@@ -35,8 +35,8 @@ export async function POST(
 ) {
   try {
     const { slug } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
 
     const course = await db.course.findUnique({ where: { slug } });
     if (!course) throw new NotFoundError('Course not found');
@@ -47,12 +47,12 @@ export async function POST(
     const review = await db.review.upsert({
       where: {
         userId_courseId: {
-          userId: session.user.id,
+          userId: user.id,
           courseId: course.id,
         },
       },
       create: {
-        userId: session.user.id,
+        userId: user.id,
         courseId: course.id,
         rating: Math.max(1, Math.min(5, Number(rating))),
         body: reviewBody,

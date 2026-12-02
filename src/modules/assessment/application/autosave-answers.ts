@@ -1,19 +1,22 @@
 'use server';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
-import { ForbiddenError, NotFoundError } from '@/lib/errors';
+import { getCurrentUser } from '@/lib/auth';
+import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 import { Prisma } from '@prisma/client';
 
 export async function autosaveAnswers(
   attemptId: string,
   answers: Array<{ questionId: string; response: Prisma.InputJsonValue }>,
 ) {
-  const session = await auth();
-  if (!session?.user?.id) throw new ForbiddenError('Not authenticated');
+  const user = await getCurrentUser();
+  if (!user?.id) throw new UnauthorizedError('Not authenticated');
 
   const attempt = await db.quizAttempt.findUnique({ where: { id: attemptId } });
-  if (!attempt || attempt.userId !== session.user.id) throw new ForbiddenError('Unauthorized attempt');
+  if (!attempt || attempt.userId !== user.id) throw new ForbiddenError('Unauthorized attempt');
   if (attempt.status !== 'in_progress') throw new ForbiddenError('Attempt already completed');
+  if (attempt.deadlineAt && attempt.deadlineAt < new Date()) {
+    throw new ForbiddenError('Attempt deadline has passed');
+  }
 
   for (const item of answers) {
     await db.answer.upsert({

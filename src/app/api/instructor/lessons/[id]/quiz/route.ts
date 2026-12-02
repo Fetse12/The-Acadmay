@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
-import { toApiError, UnauthorizedError, NotFoundError } from '@/lib/errors';
+import { getCurrentUser } from '@/lib/auth';
+import { toApiError, UnauthorizedError, ForbiddenError, NotFoundError } from '@/lib/errors';
 
 export async function GET(
   _request: Request,
@@ -9,8 +9,17 @@ export async function GET(
 ) {
   try {
     const { id: lessonId } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
+
+    const lesson = await db.lesson.findUnique({
+      where: { id: lessonId },
+      include: { module: { include: { course: true } } },
+    });
+    if (!lesson) throw new NotFoundError('Lesson not found');
+    if (lesson.module.course.instructorId !== user.id && user.role !== 'admin') {
+      throw new ForbiddenError('Not your course');
+    }
 
     const quiz = await db.quiz.findUnique({
       where: { lessonId },
@@ -38,14 +47,17 @@ export async function POST(
 ) {
   try {
     const { id: lessonId } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
 
     const lesson = await db.lesson.findUnique({
       where: { id: lessonId },
       include: { module: { include: { course: true } } },
     });
     if (!lesson) throw new NotFoundError('Lesson not found');
+    if (lesson.module.course.instructorId !== user.id && user.role !== 'admin') {
+      throw new ForbiddenError('Not your course');
+    }
 
     const body = await request.json();
     const {

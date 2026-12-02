@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -13,8 +13,8 @@ export const metadata: Metadata = { title: 'Enrolled Learners | The Academy' };
 
 export default async function CourseStudentsPage({ params }: PageProps) {
   const { id } = await params;
-  const session = await auth();
-  if (!session?.user?.id) redirect('/login');
+  const user = await getCurrentUser();
+  if (!user?.id) redirect('/login');
 
   const course = await db.course.findUnique({
     where: { id },
@@ -31,8 +31,8 @@ export default async function CourseStudentsPage({ params }: PageProps) {
   });
 
   if (!course) notFound();
-  const userRole = (session.user as { role?: string }).role;
-  if (course.instructorId !== session.user.id && userRole !== 'admin') {
+  const userRole = user.role;
+  if (course.instructorId !== user.id && userRole !== 'admin') {
     redirect('/instructor');
   }
 

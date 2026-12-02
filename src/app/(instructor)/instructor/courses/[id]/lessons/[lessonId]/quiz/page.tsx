@@ -1,5 +1,5 @@
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { notFound, redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -14,8 +14,8 @@ export const metadata: Metadata = { title: 'Quiz Studio | The Academy' };
 
 export default async function LessonQuizPage({ params }: PageProps) {
   const { id: courseId, lessonId } = await params;
-  const session = await auth();
-  if (!session?.user?.id) redirect('/login');
+  const user = await getCurrentUser();
+  if (!user?.id) redirect('/login');
 
   const lesson = await db.lesson.findUnique({
     where: { id: lessonId },
@@ -35,6 +35,9 @@ export default async function LessonQuizPage({ params }: PageProps) {
   });
 
   if (!lesson) notFound();
+  if (lesson.module.course.instructorId !== user.id && user.role !== 'admin') {
+    redirect('/instructor');
+  }
 
   // If quiz doesn't exist yet, automatically initialize one
   let quiz = lesson.quiz;

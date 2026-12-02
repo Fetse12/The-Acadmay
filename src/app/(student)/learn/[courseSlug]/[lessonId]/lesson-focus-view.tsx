@@ -7,17 +7,12 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCircle,
-  Play,
   FileText,
-  Video as VideoIcon,
   HelpCircle,
   Download,
   AlertCircle,
   RotateCcw,
   Award,
-  BookOpen,
-  Share2,
-  Bookmark,
   CheckCircle2,
   WifiOff,
   Volume2,
@@ -76,6 +71,15 @@ interface LessonFocusViewProps {
   progressPercent: number;
   initialCompleted: boolean;
   initialLastPosition: number;
+  initialCompletedLessonIds?: string[];
+  initialQuizAttempt?: {
+    scorePercent: number;
+    pointsEarned: number;
+    pointsPossible: number;
+    passed: boolean;
+  } | null;
+  initialAttemptsUsed?: number;
+  initialCertificateCode?: string | null;
 }
 
 export function LessonFocusView({
@@ -85,31 +89,38 @@ export function LessonFocusView({
   progressPercent: initialProgressPercent,
   initialCompleted,
   initialLastPosition,
+  initialCompletedLessonIds = [],
+  initialQuizAttempt = null,
+  initialAttemptsUsed = 0,
+  initialCertificateCode = null,
 }: LessonFocusViewProps) {
   const router = useRouter();
   const [isCompleted, setIsCompleted] = useState(initialCompleted);
+  const [completedIds, setCompletedIds] = useState<string[]>(initialCompletedLessonIds);
   const [savingProgress, setSavingProgress] = useState(false);
   const [progressPercent, setProgressPercent] = useState(initialProgressPercent);
-  const [activeTab, setActiveTab] = useState<'about' | 'quiz' | 'resources' | 'outline'>('about');
+  const [certificateCode, setCertificateCode] = useState<string | null>(initialCertificateCode);
+  const [activeTab, setActiveTab] = useState<'about' | 'quiz' | 'resources' | 'outline'>(
+    currentLesson.type === 'quiz' && currentLesson.quiz ? 'quiz' : 'about',
+  );
 
   // Low-Data Mode & Resume state
   const [dataSaver, setDataSaver] = useState(false);
   const [resumePosition, setResumePosition] = useState(initialLastPosition || 0);
-  const [savedOffline, setSavedOffline] = useState(false);
+  const lastSavedPosRef = useRef<number>(initialLastPosition || 0);
+  const videoRefEl = useRef<HTMLVideoElement>(null);
 
   useEffect(() => {
     try {
       const storedPos = localStorage.getItem(`lesson_pos_${currentLesson.id}`);
       if (storedPos) {
         const parsed = parseInt(storedPos, 10);
-        if (parsed > 10) setResumePosition(parsed);
+        if (parsed > (initialLastPosition || 0)) setResumePosition(parsed);
       }
-      const isOffline = localStorage.getItem(`lesson_offline_${currentLesson.id}`);
-      if (isOffline) setSavedOffline(true);
     } catch {
       // Ignore localStorage errors
     }
-  }, [currentLesson.id]);
+  }, [currentLesson.id, initialLastPosition]);
 
   // Flattened lesson list for prev/next
   const allLessons = modules.flatMap((m) =>
@@ -120,37 +131,97 @@ export function LessonFocusView({
   const nextLesson =
     currentIndex < allLessons.length - 1 ? allLessons[currentIndex + 1] : null;
 
-  // Quiz interactive runner state
+  // Quiz interactive runner state (server-graded)
   const quiz = currentLesson.quiz;
-  const [quizAnswers, setQuizAnswers] = useState<Record<string, string>>({});
-  const [quizSubmitted, setQuizSubmitted] = useState(false);
-  const [quizScore, setQuizScore] = useState<{ earned: number; total: number; passed: boolean } | null>(null);
+  const [quizAnswers, setQuizAnswers] = useState<Record<string, string | string[]>>({});
+  const [quizSubmitted, setQuizSubmitted] = useState(Boolean(initialQuizAttempt));
+  const [quizSubmitting, setQuizSubmitting] = useState(false);
+  const [quizError, setQuizError] = useState<string | null>(null);
+  const [attemptsUsed, setAttemptsUsed] = useState(initialAttemptsUsed);
+  const [quizScore, setQuizScore] = useState<{
+    earned: number;
+    total: number;
+    scorePercent: number;
+    passed: boolean;
+    perQuestion?: Array<{ questionId: string; correct: boolean; points: number }>;
+  } | null>(
+    initialQuizAttempt
+      ? {
+          earned: initialQuizAttempt.pointsEarned,
+          total: initialQuizAttempt.pointsPossible,
+          scorePercent: initialQuizAttempt.scorePercent,
+          passed: initialQuizAttempt.passed,
+        }
+      : null,
+  );
 
-  const handleOptionSelect = (questionId: string, optionId: string) => {
+  const handleOptionSelect = (questionId: string, optionId: string, type: string) => {
     if (quizSubmitted) return;
-    setQuizAnswers((prev) => ({ ...prev, [questionId]: optionId }));
+    setQuizAnswers((prev) => {
+      if (type === 'multiple') {
+        const current = Array.isArray(prev[questionId]) ? (prev[questionId] as string[]) : [];
+        const exists = current.includes(optionId);
+        return {
+          ...prev,
+          [questionId]: exists ? current.filter((id) => id !== optionId) : [...current, optionId],
+        };
+      }
+      return { ...prev, [questionId]: optionId };
+    });
   };
 
-  const handleQuizSubmit = () => {
+  const handleQuizSubmit = async () => {
     if (!quiz) return;
-    let earned = 0;
-    const total = quiz.questions.length * 10;
+    setQuizSubmitting(true);
+    setQuizError(null);
 
-    // Simulate grading (first option is designated correct for demo assessment)
-    quiz.questions.forEach((q) => {
-      const selected = quizAnswers[q.id];
-      if (selected && (selected.endsWith('-1') || selected.endsWith('-4') || selected === q.options[0]?.id)) {
-        earned += 10;
+    try {
+      const startRes = await fetch(`/api/quizzes/${quiz.id}/attempts`, { method: 'POST' });
+      const startData = await startRes.json().catch(() => null);
+      if (!startRes.ok || !startData?.attempt?.id) {
+        throw new Error(startData?.error?.message || 'Could not start quiz attempt');
       }
-    });
 
-    const percent = Math.round((earned / total) * 100);
-    const passed = percent >= quiz.passPercent;
-    setQuizScore({ earned, total, passed });
-    setQuizSubmitted(true);
+      const answersPayload = Object.entries(quizAnswers).map(([questionId, response]) => ({
+        questionId,
+        response,
+      }));
 
-    if (passed && !isCompleted) {
-      handleToggleComplete();
+      const submitRes = await fetch(`/api/attempts/${startData.attempt.id}/submit`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answers: answersPayload }),
+      });
+      const submitData = await submitRes.json().catch(() => null);
+      if (!submitRes.ok) {
+        throw new Error(submitData?.error?.message || 'Failed to grade quiz submission');
+      }
+
+      setQuizScore({
+        earned: Number(submitData.pointsEarned ?? 0),
+        total: Number(submitData.pointsPossible ?? 0),
+        scorePercent: Number(submitData.scorePercent ?? 0),
+        passed: Boolean(submitData.passed),
+        perQuestion: submitData.perQuestion,
+      });
+      setQuizSubmitted(true);
+      setAttemptsUsed((n) => n + 1);
+
+      if (typeof submitData.progressPercent === 'number') {
+        setProgressPercent(submitData.progressPercent);
+      }
+      if (submitData.passed) {
+        setIsCompleted(true);
+        setCompletedIds((prev) => (prev.includes(currentLesson.id) ? prev : [...prev, currentLesson.id]));
+      }
+      if (submitData.certificateCode) {
+        setCertificateCode(submitData.certificateCode);
+      }
+      router.refresh();
+    } catch (err: any) {
+      setQuizError(err?.message || 'Unable to submit quiz right now.');
+    } finally {
+      setQuizSubmitting(false);
     }
   };
 
@@ -158,26 +229,64 @@ export function LessonFocusView({
     setQuizAnswers({});
     setQuizSubmitted(false);
     setQuizScore(null);
+    setQuizError(null);
   };
 
-  // Toggle lesson completion
+  const syncVideoProgress = async (currentSec: number, durationSec: number) => {
+    if (!durationSec || durationSec <= 0) return;
+    const pos = Math.floor(currentSec);
+    try {
+      localStorage.setItem(`lesson_pos_${currentLesson.id}`, String(pos));
+    } catch {
+      // ignore
+    }
+    if (Math.abs(pos - lastSavedPosRef.current) < 15 && pos < durationSec - 5) return;
+    lastSavedPosRef.current = pos;
+    const watchedPercent = Math.min(100, Math.round((currentSec / durationSec) * 100));
+    try {
+      await fetch(`/api/lessons/${currentLesson.id}/progress`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lastPositionSeconds: pos, watchedPercent }),
+      });
+    } catch {
+      // ignore background save errors
+    }
+  };
+
+  // Toggle lesson completion (persisted & recomputed on server)
   const handleToggleComplete = async () => {
     const nextState = !isCompleted;
     setIsCompleted(nextState);
     setSavingProgress(true);
 
     try {
-      await fetch(`/api/lessons/${currentLesson.id}/progress`, {
+      const res = await fetch(`/api/lessons/${currentLesson.id}/progress`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ completed: nextState }),
       });
-
-      // Update progress percent
-      const completedCount = allLessons.filter((l) => l.id === currentLesson.id ? nextState : false).length;
-      setProgressPercent(Math.min(100, progressPercent + (nextState ? 10 : -10)));
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) {
+        if (typeof data.progressPercent === 'number') {
+          setProgressPercent(data.progressPercent);
+        }
+        setCompletedIds((prev) =>
+          nextState
+            ? prev.includes(currentLesson.id)
+              ? prev
+              : [...prev, currentLesson.id]
+            : prev.filter((id) => id !== currentLesson.id),
+        );
+        if (data.certificateCode) {
+          setCertificateCode(data.certificateCode);
+        }
+        router.refresh();
+      } else {
+        setIsCompleted(!nextState);
+      }
     } catch {
-      // Fallback
+      setIsCompleted(!nextState);
     } finally {
       setSavingProgress(false);
     }
@@ -287,9 +396,22 @@ export function LessonFocusView({
                   if (isDirectVideo) {
                     return (
                       <video
+                        ref={videoRefEl}
                         src={ref}
                         controls
                         autoPlay={false}
+                        onLoadedMetadata={(e) => {
+                          const v = e.currentTarget;
+                          if (resumePosition > 5 && resumePosition < (v.duration || Infinity)) {
+                            v.currentTime = resumePosition;
+                          }
+                        }}
+                        onTimeUpdate={(e) =>
+                          syncVideoProgress(e.currentTarget.currentTime, e.currentTarget.duration)
+                        }
+                        onEnded={() => {
+                          if (!isCompleted) handleToggleComplete();
+                        }}
                         className="w-full h-full object-contain bg-black"
                       />
                     );
@@ -389,6 +511,7 @@ export function LessonFocusView({
                 <div className="divide-y divide-white/5 overflow-y-auto flex-1">
                   {allLessons.map((lesson, idx) => {
                     const isCurrent = lesson.id === currentLesson.id;
+                    const lessonDone = completedIds.includes(lesson.id);
                     const durationMins = Math.round((lesson.durationSeconds || 600) / 60);
 
                     return (
@@ -402,8 +525,12 @@ export function LessonFocusView({
                         }`}
                       >
                         <div className="flex items-center gap-3 truncate">
-                          <span className="w-5 h-5 rounded-full bg-white/10 flex items-center justify-center flex-shrink-0 text-[11px] font-mono text-white/75">
-                            {idx + 1}
+                          <span
+                            className={`w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 text-[11px] font-mono ${
+                              lessonDone ? 'bg-[var(--ok)] text-white' : 'bg-white/10 text-white/75'
+                            }`}
+                          >
+                            {lessonDone ? '✓' : idx + 1}
                           </span>
                           <span className="truncate">{lesson.title}</span>
                         </div>
@@ -538,12 +665,19 @@ export function LessonFocusView({
                   >
                     Next Unit: {nextLesson.title} <ChevronRight className="w-4 h-4" />
                   </Link>
-                ) : (
+                ) : certificateCode ? (
                   <Link
-                    href="/dashboard"
+                    href={`/verify/${certificateCode}`}
                     className="bg-[var(--ok)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] inline-flex items-center gap-1.5 no-underline"
                   >
-                    Complete Track & Claim Certificate
+                    <Award className="w-4 h-4" /> View Verified Certificate
+                  </Link>
+                ) : (
+                  <Link
+                    href="/certificates"
+                    className="bg-[var(--ok)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] inline-flex items-center gap-1.5 no-underline"
+                  >
+                    Complete Track &amp; View Certificates
                   </Link>
                 )}
               </div>
@@ -577,11 +711,11 @@ export function LessonFocusView({
                     >
                       {quizScore.passed ? (
                         <>
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Passed ({quizScore.earned}/{quizScore.total})
+                          <CheckCircle2 className="w-3.5 h-3.5" /> Passed ({quizScore.scorePercent}% · {quizScore.earned}/{quizScore.total})
                         </>
                       ) : (
                         <>
-                          <AlertCircle className="w-3.5 h-3.5" /> Needs Review ({quizScore.earned}/{quizScore.total})
+                          <AlertCircle className="w-3.5 h-3.5" /> Needs Review ({quizScore.scorePercent}% · {quizScore.earned}/{quizScore.total})
                         </>
                       )}
                     </span>
@@ -589,46 +723,95 @@ export function LessonFocusView({
                 )}
               </div>
 
+              {quizError && (
+                <div className="p-3 bg-[var(--bad-50)] border border-[var(--bad)]/30 text-[var(--bad)] text-xs rounded-[4px] flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{quizError}</span>
+                </div>
+              )}
+
+              {certificateCode && (
+                <div className="p-4 bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] rounded-[6px] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 font-semibold">
+                    <Award className="w-4 h-4 shrink-0" />
+                    <span>Course complete! Your verified certificate ({certificateCode}) has been issued.</span>
+                  </div>
+                  <Link href={`/verify/${certificateCode}`} className="font-mono font-bold underline">
+                    View Certificate →
+                  </Link>
+                </div>
+              )}
+
               {/* Quiz Questions */}
               <div className="space-y-6">
-                {quiz.questions.map((q, qIdx) => (
+                {quiz.questions.map((q, qIdx) => {
+                  const qFeedback = quizScore?.perQuestion?.find((item) => item.questionId === q.id);
+                  return (
                   <div key={q.id} className="space-y-3">
-                    <h4 className="text-sm font-semibold text-[var(--ink)]">
-                      {qIdx + 1}. {q.text}
-                    </h4>
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-semibold text-[var(--ink)]">
+                        {qIdx + 1}. {q.text}
+                      </h4>
+                      {qFeedback && (
+                        <span
+                          className={`text-[11px] font-mono font-semibold ${
+                            qFeedback.correct ? 'text-[var(--ok)]' : 'text-[var(--bad)]'
+                          }`}
+                        >
+                          {qFeedback.correct ? `+${qFeedback.points} pts` : '0 pts'}
+                        </span>
+                      )}
+                    </div>
 
-                    <div className="space-y-2">
-                      {q.options.map((opt) => {
-                        const isSelected = quizAnswers[q.id] === opt.id;
+                    {q.type === 'short_answer' || q.type === 'fill_blank' ? (
+                      <input
+                        type="text"
+                        disabled={quizSubmitted}
+                        value={typeof quizAnswers[q.id] === 'string' ? (quizAnswers[q.id] as string) : ''}
+                        onChange={(e) =>
+                          setQuizAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                        }
+                        placeholder="Type your answer..."
+                        className="w-full p-3 rounded-[4px] text-xs border border-[var(--line)] bg-[var(--bg)] text-[var(--ink)]"
+                      />
+                    ) : (
+                      <div className="space-y-2">
+                        {q.options.map((opt) => {
+                          const selectedVal = quizAnswers[q.id];
+                          const isSelected = Array.isArray(selectedVal)
+                            ? selectedVal.includes(opt.id)
+                            : selectedVal === opt.id;
 
-                        return (
-                          <button
-                            key={opt.id}
-                            type="button"
-                            disabled={quizSubmitted}
-                            onClick={() => handleOptionSelect(q.id, opt.id)}
-                            className={`w-full p-3.5 rounded-[4px] text-xs text-left transition-all flex items-center justify-between border ${
-                              isSelected
-                                ? 'border-[var(--brand)] bg-[var(--soft)] text-[var(--brand)] font-semibold shadow-xs'
-                                : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--brand)]'
-                            }`}
-                          >
-                            <span>{opt.text}</span>
-                            <div
-                              className={`w-4 h-4 rounded-full border flex items-center justify-center flex-shrink-0 ${
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              disabled={quizSubmitted}
+                              onClick={() => handleOptionSelect(q.id, opt.id, q.type)}
+                              className={`w-full p-3.5 rounded-[4px] text-xs text-left transition-all flex items-center justify-between border ${
                                 isSelected
-                                  ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
-                                  : 'border-[#9AA3B5]'
+                                  ? 'border-[var(--brand)] bg-[var(--soft)] text-[var(--brand)] font-semibold shadow-xs'
+                                  : 'border-[var(--line)] bg-[var(--bg)] text-[var(--ink)] hover:border-[var(--brand)]'
                               }`}
                             >
-                              {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+                              <span>{opt.text}</span>
+                              <div
+                                className={`w-4 h-4 ${q.type === 'multiple' ? 'rounded-[3px]' : 'rounded-full'} border flex items-center justify-center flex-shrink-0 ${
+                                  isSelected
+                                    ? 'border-[var(--brand)] bg-[var(--brand)] text-white'
+                                    : 'border-[#9AA3B5]'
+                                }`}
+                              >
+                                {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
 
               {/* Submit / Reset Actions */}
@@ -637,19 +820,28 @@ export function LessonFocusView({
                   <button
                     type="button"
                     onClick={handleQuizSubmit}
-                    disabled={Object.keys(quizAnswers).length === 0}
-                    className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] transition-colors"
+                    disabled={quizSubmitting || Object.keys(quizAnswers).length === 0}
+                    className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] transition-colors disabled:opacity-50"
                   >
-                    Submit Self-Test
+                    {quizSubmitting ? 'Grading...' : 'Submit Self-Test'}
                   </button>
                 ) : (
-                  <button
-                    type="button"
-                    onClick={handleResetQuiz}
-                    className="border border-[var(--brand)] text-[var(--brand)] hover:bg-[var(--brand-50)] text-xs font-semibold px-4 py-2 rounded-[4px] inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" /> Retake Assessment
-                  </button>
+                  <div className="flex items-center gap-3">
+                    {(!quiz.maxAttempts || attemptsUsed < quiz.maxAttempts) && (
+                      <button
+                        type="button"
+                        onClick={handleResetQuiz}
+                        className="border border-[var(--brand)] text-[var(--brand)] hover:bg-[var(--brand-50)] text-xs font-semibold px-4 py-2 rounded-[4px] inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" /> Retake Assessment
+                      </button>
+                    )}
+                    {quiz.maxAttempts && (
+                      <span className="text-[11px] font-mono text-[var(--mut)]">
+                        Attempts used: {attemptsUsed}/{quiz.maxAttempts}
+                      </span>
+                    )}
+                  </div>
                 )}
               </div>
             </div>

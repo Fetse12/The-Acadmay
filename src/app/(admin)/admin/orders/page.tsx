@@ -137,93 +137,92 @@ export default async function AdminOrdersPage() {
             No orders recorded in the database yet.
           </div>
         ) : (
-        <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] overflow-x-auto shadow-sm">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-[var(--bg-muted)] border-b border-[var(--border-default)] text-[10px] font-mono uppercase text-[var(--text-secondary)]">
-                <th className="py-3 px-4">Tx Reference / Slip</th>
-                <th className="py-3 px-4">Learner</th>
-                <th className="py-3 px-4">Course</th>
-                <th className="py-3 px-4">Tuition</th>
-                <th className="py-3 px-4">Provider / Receipt</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-default)] text-xs">
-              {orders.map((order) => {
-                const receiptUrl = (order.payment?.rawPayload as any)?.receiptUrl;
-                const isPending = order.status === 'pending' || Boolean(order.flaggedForReview);
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] overflow-x-auto shadow-sm">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-[var(--bg-muted)] border-b border-[var(--border-default)] text-[10px] font-mono uppercase text-[var(--text-secondary)]">
+                  <th className="py-3 px-4">Tx Reference / Slip</th>
+                  <th className="py-3 px-4">Learner</th>
+                  <th className="py-3 px-4">Course</th>
+                  <th className="py-3 px-4">Tuition</th>
+                  <th className="py-3 px-4">Provider / Receipt</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-default)] text-xs">
+                {orders.map((order) => {
+                  const receiptUrl = (order.payment?.rawPayload as any)?.receiptUrl;
+                  const isPending = order.status === 'pending' || Boolean(order.flaggedForReview);
 
-                return (
-                  <tr key={order.id} className="hover:bg-[var(--bg-canvas)] transition-colors">
-                    <td className="py-3 px-4 font-mono font-medium text-[var(--accent-primary)]">
-                      {order.payment?.providerRef || order.txRef || order.id}
-                    </td>
-                    <td className="py-3 px-4 text-[var(--text-secondary)]">
-                      <span className="font-semibold text-[var(--text-primary)] block font-heading">{order.user?.name || 'Student'}</span>
-                      <span className="text-[10px] font-mono">{order.user?.email}</span>
-                    </td>
-                    <td className="py-3 px-4 font-medium text-[var(--text-primary)] max-w-xs truncate">
-                      {order.course?.title}
-                    </td>
-                    <td className="py-3 px-4 font-mono font-semibold text-[var(--text-primary)]">
-                      {(order.amountMinor / 100).toLocaleString()} {order.currency}
-                    </td>
-                    <td className="py-3 px-4 text-[var(--text-secondary)]">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono uppercase font-bold text-[10px] bg-[var(--sand)] px-1.5 py-0.5 rounded text-[var(--brand)]">
-                          {order.payment?.provider || 'Direct'}
-                        </span>
-                        {receiptUrl && (
-                          <a
-                            href={receiptUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand)] hover:underline"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            <span>View Slip</span>
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`text-[10px] font-mono px-2 py-0.5 rounded-[4px] uppercase font-semibold border ${
-                          order.status === 'paid' && !order.flaggedForReview
+                  return (
+                    <tr key={order.id} className="hover:bg-[var(--bg-canvas)] transition-colors">
+                      <td className="py-3 px-4 font-mono font-medium text-[var(--accent-primary)]">
+                        {order.payment?.providerRef || order.txRef || order.id}
+                      </td>
+                      <td className="py-3 px-4 text-[var(--text-secondary)]">
+                        <span className="font-semibold text-[var(--text-primary)] block font-heading">{order.user?.name || 'Student'}</span>
+                        <span className="text-[10px] font-mono">{order.user?.email}</span>
+                      </td>
+                      <td className="py-3 px-4 font-medium text-[var(--text-primary)] max-w-xs truncate">
+                        {order.course?.title}
+                      </td>
+                      <td className="py-3 px-4 font-mono font-semibold text-[var(--text-primary)]">
+                        {(order.amountMinor / 100).toLocaleString()} {order.currency}
+                      </td>
+                      <td className="py-3 px-4 text-[var(--text-secondary)]">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono uppercase font-bold text-[10px] bg-[var(--sand)] px-1.5 py-0.5 rounded text-[var(--brand)]">
+                            {order.payment?.provider || 'Direct'}
+                          </span>
+                          {receiptUrl && (
+                            <a
+                              href={receiptUrl}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--brand)] hover:underline"
+                            >
+                              <FileText className="w-3.5 h-3.5" />
+                              <span>View Slip</span>
+                              <ExternalLink className="w-3 h-3" />
+                            </a>
+                          )}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-[4px] uppercase font-semibold border ${order.status === 'paid' && !order.flaggedForReview
                             ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                             : 'bg-amber-50 text-amber-800 border-amber-200'
-                        }`}
-                      >
-                        {order.flaggedForReview ? 'flagged' : order.status}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      {isPending ? (
-                        <form action={approveOrder} className="inline-block">
-                          <input type="hidden" name="orderId" value={order.id} />
-                          <button
-                            type="submit"
-                            className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-[11px] font-semibold px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1"
-                          >
-                            <CheckCircle2 className="w-3.5 h-3.5" />
-                            <span>Approve & Enroll</span>
-                          </button>
-                        </form>
-                      ) : (
-                        <span className="text-[11px] text-[var(--ok)] font-medium inline-flex items-center gap-1">
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+                            }`}
+                        >
+                          {order.flaggedForReview ? 'flagged' : order.status}
                         </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        {isPending ? (
+                          <form action={approveOrder} className="inline-block">
+                            <input type="hidden" name="orderId" value={order.id} />
+                            <button
+                              type="submit"
+                              className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-[11px] font-semibold px-3 py-1.5 rounded transition-colors inline-flex items-center gap-1"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              <span>Approve & Enroll</span>
+                            </button>
+                          </form>
+                        ) : (
+                          <span className="text-[11px] text-[var(--ok)] font-medium inline-flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>

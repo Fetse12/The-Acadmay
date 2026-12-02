@@ -1,4 +1,4 @@
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import Link from 'next/link';
 import type { Metadata } from 'next';
@@ -8,11 +8,11 @@ import { Plus, Edit3, Users, ExternalLink, ArrowLeft } from 'lucide-react';
 export const metadata: Metadata = { title: 'My Authored Tracks | The Academy' };
 
 export default async function InstructorCoursesPage() {
-  const session = await auth();
-  if (!session?.user?.id) redirect('/login');
+  const user = await getCurrentUser();
+  if (!user?.id) redirect('/login');
 
   const courses = await db.course.findMany({
-    where: { instructorId: session.user.id, deletedAt: null },
+    where: user.role === 'admin' ? { deletedAt: null } : { instructorId: user.id, deletedAt: null },
     include: {
       modules: {
         include: { lessons: true },

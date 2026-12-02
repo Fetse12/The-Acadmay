@@ -1,7 +1,7 @@
 'use server';
 import { db } from '@/lib/db';
 import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { z } from 'zod';
 import { slugify } from '@/lib/utils';
 
@@ -17,9 +17,9 @@ const courseSchema = z.object({
 });
 
 export async function createCourse(input: unknown) {
-  const session = await auth();
-  if (!session?.user?.id) throw new ForbiddenError('Not authenticated');
-  if (!['instructor', 'admin'].includes((session.user as { role?: string }).role ?? '')) {
+  const user = await getCurrentUser();
+  if (!user?.id) throw new ForbiddenError('Not authenticated');
+  if (!['instructor', 'admin'].includes(user.role ?? '')) {
     throw new ForbiddenError('Only instructors can create courses');
   }
 
@@ -32,7 +32,7 @@ export async function createCourse(input: unknown) {
 
   const course = await db.course.create({
     data: {
-      instructorId: session.user.id,
+      instructorId: user.id,
       slug,
       title: parsed.data.title,
       subtitle: parsed.data.subtitle,
@@ -51,14 +51,14 @@ export async function createCourse(input: unknown) {
 }
 
 export async function updateCourse(courseId: string, input: unknown) {
-  const session = await auth();
-  if (!session?.user?.id) throw new ForbiddenError('Not authenticated');
+  const user = await getCurrentUser();
+  if (!user?.id) throw new ForbiddenError('Not authenticated');
 
   const course = await db.course.findUnique({ where: { id: courseId } });
   if (!course) throw new NotFoundError('Course not found');
 
-  const userRole = (session.user as { role?: string }).role ?? '';
-  if (course.instructorId !== session.user.id && userRole !== 'admin') {
+  const userRole = user.role ?? '';
+  if (course.instructorId !== user.id && userRole !== 'admin') {
     throw new ForbiddenError('Not your course');
   }
 

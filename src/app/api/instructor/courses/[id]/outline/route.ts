@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { toApiError, UnauthorizedError, ForbiddenError, NotFoundError } from '@/lib/errors';
 
 export async function GET(
@@ -9,8 +9,8 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
 
     const course = await db.course.findUnique({
       where: { id },
@@ -28,8 +28,8 @@ export async function GET(
     });
 
     if (!course) throw new NotFoundError('Course not found');
-    const userRole = (session.user as { role?: string }).role;
-    if (course.instructorId !== session.user.id && userRole !== 'admin') {
+    const userRole = user.role;
+    if (course.instructorId !== user.id && userRole !== 'admin') {
       throw new ForbiddenError();
     }
 
@@ -47,13 +47,13 @@ export async function PUT(
 ) {
   try {
     const { id: courseId } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
 
     const course = await db.course.findUnique({ where: { id: courseId } });
     if (!course) throw new NotFoundError('Course not found');
-    const userRole = (session.user as { role?: string }).role;
-    if (course.instructorId !== session.user.id && userRole !== 'admin') {
+    const userRole = user.role;
+    if (course.instructorId !== user.id && userRole !== 'admin') {
       throw new ForbiddenError();
     }
 

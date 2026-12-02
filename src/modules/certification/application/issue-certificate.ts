@@ -2,7 +2,7 @@
 
 import { db } from '@/lib/db';
 import { ForbiddenError, NotFoundError } from '@/lib/errors';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { generateVerificationCode } from '@/lib/utils';
 import { sendCertificateEmail } from '@/modules/notifications';
 import {
@@ -81,9 +81,9 @@ export async function issueCertificate(userId: string, courseId: string) {
 }
 
 export async function revokeCertificate(certificateId: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new ForbiddenError('Not authenticated');
-  const userRole = (session.user as { role?: string }).role ?? '';
+  const user = await getCurrentUser();
+  if (!user?.id) throw new ForbiddenError('Not authenticated');
+  const userRole = user.role ?? '';
   if (userRole !== 'admin') throw new ForbiddenError('Admin only');
 
   const cert = await db.certificate.findUnique({ where: { id: certificateId } });

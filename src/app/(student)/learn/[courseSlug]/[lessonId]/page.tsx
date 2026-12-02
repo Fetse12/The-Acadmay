@@ -46,6 +46,15 @@ export default async function CoursePlayerPage({ params }: PageProps) {
   let course: any = null;
   let progress: any = null;
   let enrollmentResult: any = null;
+  let completedLessonIds: string[] = [];
+  let initialQuizAttempt: {
+    scorePercent: number;
+    pointsEarned: number;
+    pointsPossible: number;
+    passed: boolean;
+  } | null = null;
+  let attemptsUsed = 0;
+  let initialCertificateCode: string | null = null;
 
   try {
     course = await db.course.findFirst({
@@ -80,15 +89,57 @@ export default async function CoursePlayerPage({ params }: PageProps) {
     });
 
     if (course) {
-      enrollmentResult = await checkEnrollment(user.id, course.id);
-      progress = await db.lessonProgress.findUnique({
-        where: {
-          userId_lessonId: {
-            userId: user.id,
-            lessonId,
+      const lessonIds = course.modules.flatMap((m: any) => m.lessons.map((l: any) => l.id));
+      const [er, lp, allProgress, cert] = await Promise.all([
+        checkEnrollment(user.id, course.id),
+        db.lessonProgress.findUnique({
+          where: {
+            userId_lessonId: {
+              userId: user.id,
+              lessonId,
+            },
           },
-        },
-      });
+        }),
+        db.lessonProgress.findMany({
+          where: { userId: user.id, lessonId: { in: lessonIds }, completed: true },
+          select: { lessonId: true },
+        }),
+        db.certificate.findUnique({
+          where: { userId_courseId: { userId: user.id, courseId: course.id } },
+          select: { code: true, revokedAt: true },
+        }),
+      ]);
+      enrollmentResult = er;
+      progress = lp;
+      completedLessonIds = allProgress.map((p) => p.lessonId);
+      if (cert && !cert.revokedAt) {
+        initialCertificateCode = cert.code;
+      }
+
+      const activeLesson = course.modules
+        .flatMap((m: any) => m.lessons)
+        .find((l: any) => l.id === lessonId);
+      if (activeLesson?.quiz?.id) {
+        const attempts = await db.quizAttempt.findMany({
+          where: { quizId: activeLesson.quiz.id, userId: user.id, status: 'submitted' },
+          orderBy: { attemptNumber: 'desc' },
+          select: {
+            scorePercent: true,
+            pointsEarned: true,
+            pointsPossible: true,
+            passed: true,
+          },
+        });
+        attemptsUsed = attempts.length;
+        if (attempts[0]) {
+          initialQuizAttempt = {
+            scorePercent: Number(attempts[0].scorePercent ?? 0),
+            pointsEarned: Number(attempts[0].pointsEarned ?? 0),
+            pointsPossible: Number(attempts[0].pointsPossible ?? 0),
+            passed: Boolean(attempts[0].passed),
+          };
+        }
+      }
     }
   } catch {
     // Database offline fallback
@@ -185,6 +236,10 @@ export default async function CoursePlayerPage({ params }: PageProps) {
       progressPercent={enrollmentResult?.enrollment?.progressPercent ?? 0}
       initialCompleted={progress?.completed ?? false}
       initialLastPosition={progress?.lastPositionSeconds ?? 0}
+      initialCompletedLessonIds={completedLessonIds}
+      initialQuizAttempt={initialQuizAttempt}
+      initialAttemptsUsed={attemptsUsed}
+      initialCertificateCode={initialCertificateCode}
     />
   );
 }
