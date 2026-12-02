@@ -76,6 +76,7 @@ export default async function CheckoutPage({ params }: PageProps) {
     coverTheme: appearance.coverTheme,
     instructorName: course.instructor?.name || 'Faculty Member',
     totalLessons: metrics.lessonCount,
+    firstLessonId: metrics.firstLessonId || undefined,
     isEnrolled,
   };
 

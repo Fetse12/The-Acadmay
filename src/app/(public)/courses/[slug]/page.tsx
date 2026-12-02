@@ -4,17 +4,22 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { getCurrentUser } from '@/lib/auth';
+import { db } from '@/lib/db';
 import { checkEnrollment } from '@/modules/enrollment';
 import { formatMoney } from '@/lib/utils';
-import { CheckCircle2, Video, FileText, HelpCircle, Lock, ShieldCheck, ArrowRight, Award } from 'lucide-react';
+import { CheckCircle2, Video, FileText, HelpCircle, Lock, ShieldCheck, ArrowRight, Award, Clock } from 'lucide-react';
+import { ApproveButton } from '@/app/(admin)/admin/courses/_components/approve-button';
 
 interface PageProps {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<{ enroll?: string; locked?: string }>;
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { slug } = await params;
-  const course = await getCourseBySlug(slug);
+  const currentUser = await getCurrentUser();
+  const isInstructorOrAdmin = currentUser?.role === 'instructor' || currentUser?.role === 'admin';
+  const course = await getCourseBySlug(slug, { allowDraft: isInstructorOrAdmin });
   if (!course) return { title: 'Course Not Found | Timhirt Academy' };
 
   const description = course.subtitle ?? course.description.slice(0, 160);
@@ -45,21 +50,31 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-export default async function CourseDetailPage({ params }: PageProps) {
+export default async function CourseDetailPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
+  const sp = (await searchParams) || {};
   const currentUser = await getCurrentUser();
   const isInstructorOrAdmin = currentUser?.role === 'instructor' || currentUser?.role === 'admin';
 
   const course = await getCourseBySlug(slug, { allowDraft: isInstructorOrAdmin });
   if (!course) notFound();
 
-  let enrollment = null;
+  let isEnrolled = false;
+  let pendingOrder: { id: string; txRef: string } | null = null;
   if (currentUser?.id) {
     try {
-      const enrollmentResult = await checkEnrollment(currentUser.id, course.id);
-      enrollment = enrollmentResult?.enrollment ?? null;
+      const [enrollmentResult, dbPendingOrder] = await Promise.all([
+        checkEnrollment(currentUser.id, course.id),
+        db.order.findFirst({
+          where: { userId: currentUser.id, courseId: course.id, status: 'pending' },
+          select: { id: true, txRef: true },
+          orderBy: { createdAt: 'desc' },
+        }),
+      ]);
+      isEnrolled = Boolean(enrollmentResult?.enrolled);
+      pendingOrder = dbPendingOrder;
     } catch {
-      enrollment = null;
+      isEnrolled = false;
     }
   }
 
@@ -131,18 +146,43 @@ export default async function CourseDetailPage({ params }: PageProps) {
               </span>
             </div>
             {currentUser?.role === 'admin' ? (
-              <Link
-                href="/admin/courses"
-                className="font-mono font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
-              >
-                ← Return to Admin Moderation
-              </Link>
+              <div className="flex items-center gap-4">
+                <ApproveButton courseId={course.id} courseTitle={course.title} />
+                <Link
+                  href="/admin/courses"
+                  className="font-mono font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
+                >
+                  ← Return to Admin Moderation
+                </Link>
+              </div>
             ) : (
               <Link
                 href={`/instructor/courses/${course.id}/edit`}
                 className="font-mono font-semibold text-amber-900 underline hover:text-amber-950 whitespace-nowrap"
               >
                 ← Return to Course Studio
+              </Link>
+            )}
+          </div>
+        )}
+
+        {/* Enrollment / Access Feedback Banner */}
+        {!isEnrolled && (sp.enroll === 'required' || pendingOrder) && (
+          <div className="mb-6 p-4 rounded-[6px] bg-blue-50 border border-blue-200 text-blue-900 text-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Clock className="w-4 h-4 text-blue-700 shrink-0" />
+              <span>
+                {pendingOrder
+                  ? `Your payment (${pendingOrder.txRef}) is awaiting verification. Once approved by an administrator, full course access unlocks automatically.`
+                  : 'Please enroll in this course (or complete payment verification) to access full lessons.'}
+              </span>
+            </div>
+            {pendingOrder && (
+              <Link
+                href="/orders"
+                className="font-mono font-semibold text-blue-900 underline hover:text-blue-950 whitespace-nowrap"
+              >
+                Check Order Status →
               </Link>
             )}
           </div>
@@ -317,7 +357,7 @@ export default async function CourseDetailPage({ params }: PageProps) {
                             {lesson.durationSeconds && (
                               <span>{Math.round(lesson.durationSeconds / 60)} min</span>
                             )}
-                            {!isFree && !lesson.isPreview && !enrollment && (
+                            {!isFree && !lesson.isPreview && !isEnrolled && (
                               <Lock className="w-3 h-3 text-[var(--text-secondary)] opacity-40" />
                             )}
                           </div>
@@ -394,9 +434,13 @@ export default async function CourseDetailPage({ params }: PageProps) {
 
               {/* Primary Enrollment Action */}
               <div>
-                {enrollment ? (
+                {isEnrolled ? (
                   <Link
-                    href={`/learn/${course.slug}/${course.modules[0]?.lessons[0]?.id || ''}`}
+                    href={
+                      course.modules[0]?.lessons[0]?.id
+                        ? `/learn/${course.slug}/${course.modules[0].lessons[0].id}`
+                        : `/learn/${course.slug}`
+                    }
                     className="w-full bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150 no-underline"
                   >
                     Continue Study Workspace
@@ -416,6 +460,22 @@ export default async function CourseDetailPage({ params }: PageProps) {
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </form>
+                ) : pendingOrder ? (
+                  <div className="space-y-2">
+                    <Link
+                      href={`/checkout/${course.slug}?tx_ref=${encodeURIComponent(pendingOrder.txRef)}`}
+                      className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-sm font-medium py-3 rounded-[6px] flex items-center justify-center gap-2 transition-colors duration-150 shadow-sm no-underline"
+                    >
+                      Verify / Complete Pending Payment
+                      <ArrowRight className="w-4 h-4" />
+                    </Link>
+                    <Link
+                      href="/orders"
+                      className="block text-center text-xs text-[var(--text-secondary)] hover:underline"
+                    >
+                      View payment receipt &amp; approval status
+                    </Link>
+                  </div>
                 ) : (
                   <Link
                     href={`/checkout/${course.slug}`}
@@ -467,15 +527,19 @@ export default async function CourseDetailPage({ params }: PageProps) {
         </div>
 
         <div>
-          {enrollment ? (
+          {isEnrolled ? (
             <Link
-              href={`/learn/${course.slug}/${course.modules[0]?.lessons[0]?.id || ''}`}
+              href={
+                course.modules[0]?.lessons[0]?.id
+                  ? `/learn/${course.slug}/${course.modules[0].lessons[0].id}`
+                  : `/learn/${course.slug}`
+              }
               className="bg-[var(--accent-primary)] text-white text-xs font-semibold px-5 py-2.5 rounded-[6px] inline-flex items-center gap-1.5"
             >
               Continue Study →
             </Link>
           ) : isFree ? (
-            <form action={`/api/courses/${course.id}/enroll`} method="POST">
+            <form action={`/api/courses/${course.slug}/enroll`} method="POST">
               <button
                 type="submit"
                 className="bg-[var(--accent-primary)] text-white text-xs font-semibold px-5 py-2.5 rounded-[6px] inline-flex items-center gap-1.5"

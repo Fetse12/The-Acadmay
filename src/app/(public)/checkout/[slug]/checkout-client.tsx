@@ -36,6 +36,7 @@ interface CourseCheckoutProps {
     coverTheme?: string;
     instructorName: string;
     totalLessons: number;
+    firstLessonId?: string;
     isEnrolled?: boolean;
   };
   currentUser?: {
@@ -261,6 +262,7 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
         receiptUrl: data.receiptUrl,
         autoApproved: data.autoApproved,
         courseSlug: course.slug,
+        firstLessonId: data.firstLessonId || course.firstLessonId,
       });
     } catch (err: any) {
       setErrorMsg(err.message || 'Failed to submit receipt. Please try again.');
@@ -284,7 +286,7 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
             You already have active lifetime access to <strong className="text-[var(--ink)]">{course.title}</strong>.
           </p>
           <Link
-            href={`/learn/${course.slug}/lesson-1`}
+            href={course.firstLessonId ? `/learn/${course.slug}/${course.firstLessonId}` : `/learn/${course.slug}`}
             className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold py-3 rounded-md flex items-center justify-center gap-2 transition-colors no-underline"
           >
             Go to Course Workspace
@@ -428,13 +430,27 @@ export function CheckoutClient({ course, currentUser }: CourseCheckoutProps) {
           </div>
 
           <div className="space-y-3 pt-2">
-            <Link
-              href={`/learn/${course.slug}/${successData.firstLessonId || 'lesson-1'}`}
-              className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold py-3 rounded-md flex items-center justify-center gap-2 transition-colors no-underline"
-            >
-              Enter Study Workspace
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+            {successData.autoApproved ? (
+              <Link
+                href={
+                  successData.firstLessonId || course.firstLessonId
+                    ? `/learn/${course.slug}/${successData.firstLessonId || course.firstLessonId}`
+                    : `/learn/${course.slug}`
+                }
+                className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold py-3 rounded-md flex items-center justify-center gap-2 transition-colors no-underline"
+              >
+                Enter Study Workspace
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            ) : (
+              <Link
+                href="/orders"
+                className="w-full bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold py-3 rounded-md flex items-center justify-center gap-2 transition-colors no-underline"
+              >
+                Track Verification &amp; Approval Status
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            )}
 
             <Link
               href="/dashboard"

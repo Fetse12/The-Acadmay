@@ -28,34 +28,35 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const password = String(credentials?.password || '');
 
         // 1. Built-in Demo Accounts (Instant access for testing all 3 roles)
-        if (email === 'student@academy.com' && (password === 'student123' || password === 'demo123')) {
+        const demoAccounts: Record<string, { id: string; name: string; role: string; passes: string[] }> = {
+          'student@academy.com': { id: 'demo-student-id', name: 'Abebe Bekele', role: 'student', passes: ['student123', 'demo123'] },
+          'instructor@academy.com': { id: 'demo-instructor-id', name: 'Sara Tadesse', role: 'instructor', passes: ['instructor123', 'demo123'] },
+          'admin@academy.com': { id: 'demo-admin-id', name: 'System Admin', role: 'admin', passes: ['admin123', 'demo123'] },
+        };
+        const demo = demoAccounts[email];
+        if (demo && demo.passes.includes(password)) {
+          try {
+            const dbUser = await db.user.findUnique({ where: { email } });
+            if (dbUser) {
+              if (dbUser.status === 'suspended') return null;
+              return {
+                id: dbUser.id,
+                name: dbUser.name,
+                email: dbUser.email,
+                image: dbUser.avatarUrl,
+                role: dbUser.role,
+                status: dbUser.status,
+                locale: dbUser.locale,
+              };
+            }
+          } catch {
+            // Database offline fallback
+          }
           return {
-            id: 'demo-student-id',
-            name: 'Abebe Bekele',
-            email: 'student@academy.com',
-            role: 'student',
-            status: 'active',
-            locale: 'en',
-          };
-        }
-
-        if (email === 'instructor@academy.com' && (password === 'instructor123' || password === 'demo123')) {
-          return {
-            id: 'demo-instructor-id',
-            name: 'Sara Tadesse',
-            email: 'instructor@academy.com',
-            role: 'instructor',
-            status: 'active',
-            locale: 'en',
-          };
-        }
-
-        if (email === 'admin@academy.com' && (password === 'admin123' || password === 'demo123')) {
-          return {
-            id: 'demo-admin-id',
-            name: 'System Admin',
-            email: 'admin@academy.com',
-            role: 'admin',
+            id: demo.id,
+            name: demo.name,
+            email,
+            role: demo.role,
             status: 'active',
             locale: 'en',
           };
@@ -115,10 +116,46 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
   },
 });
 
+async function resolveCanonicalUser<
+  T extends { id: string; name?: string | null; email?: string | null; image?: string | null; role?: string; status?: string; locale?: string }
+>(candidate: T): Promise<T> {
+  try {
+    let dbUser = candidate.id
+      ? await db.user.findUnique({
+          where: { id: candidate.id },
+          select: { id: true, name: true, email: true, avatarUrl: true, role: true, status: true, locale: true },
+        })
+      : null;
+    if (!dbUser && candidate.email) {
+      dbUser = await db.user.findUnique({
+        where: { email: candidate.email.toLowerCase().trim() },
+        select: { id: true, name: true, email: true, avatarUrl: true, role: true, status: true, locale: true },
+      });
+    }
+    if (dbUser) {
+      return {
+        ...candidate,
+        id: dbUser.id,
+        name: dbUser.name || candidate.name,
+        email: dbUser.email || candidate.email,
+        image: dbUser.avatarUrl ?? candidate.image,
+        role: dbUser.role,
+        status: dbUser.status,
+        locale: dbUser.locale || candidate.locale || 'en',
+      };
+    }
+  } catch {
+    // Database offline or mocked in tests: keep candidate as-is
+  }
+  return candidate;
+}
+
 export async function getCurrentUser() {
   try {
     const session = await auth();
-    if (session?.user?.id) return session.user;
+    if (session?.user?.id) {
+      return await resolveCanonicalUser(session.user);
+    }
   } catch {
     // Ignore auth session error and check fallback
   }
@@ -129,34 +166,34 @@ export async function getCurrentUser() {
     const role = cookieStore.get('demo_user_role')?.value;
 
     if (role === 'student') {
-      return {
+      return await resolveCanonicalUser({
         id: 'demo-student-id',
         name: 'Abebe Bekele',
         email: 'student@academy.com',
         role: 'student',
         status: 'active',
         locale: 'en',
-      };
+      });
     }
     if (role === 'instructor') {
-      return {
+      return await resolveCanonicalUser({
         id: 'demo-instructor-id',
         name: 'Sara Tadesse',
         email: 'instructor@academy.com',
         role: 'instructor',
         status: 'active',
         locale: 'en',
-      };
+      });
     }
     if (role === 'admin') {
-      return {
+      return await resolveCanonicalUser({
         id: 'demo-admin-id',
         name: 'System Admin',
         email: 'admin@academy.com',
         role: 'admin',
         status: 'active',
         locale: 'en',
-      };
+      });
     }
   } catch {
     // Edge/build time fallback

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 
@@ -16,14 +17,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Missing userId or courseId' }, { status: 400 });
     }
 
-    try {
-      if (action === 'revoke') {
-        await db.enrollment.updateMany({
-          where: { userId, courseId },
-          data: { status: 'revoked' },
-        });
+    const course = await db.course.findUnique({
+      where: { id: courseId },
+      select: { slug: true },
+    });
 
-        await db.auditLog.create({
+    if (action === 'revoke') {
+      await db.enrollment.updateMany({
+        where: { userId, courseId },
+        data: { status: 'revoked' },
+      });
+
+      await db.auditLog
+        .create({
           data: {
             actorId: adminUser.id,
             action: 'ENROLLMENT_REVOKED',
@@ -31,24 +37,30 @@ export async function POST(request: Request) {
             entityId: `${userId}:${courseId}`,
             metadata: { reason: reason || 'Manual revocation by admin' },
           },
-        }).catch(() => null);
+        })
+        .catch(() => null);
 
-        return NextResponse.json({ success: true, action: 'revoked' });
-      } else {
-        // Manually activate access for paying student
-        const enrollment = await db.enrollment.upsert({
-          where: { userId_courseId: { userId, courseId } },
-          update: { status: 'active', source: 'manual' },
-          create: {
-            userId,
-            courseId,
-            status: 'active',
-            source: 'manual',
-            progressPercent: 0,
-          },
-        });
+      revalidatePath('/dashboard');
+      revalidatePath('/admin/users');
+      if (course?.slug) revalidatePath(`/courses/${course.slug}`);
 
-        await db.auditLog.create({
+      return NextResponse.json({ success: true, action: 'revoked' });
+    } else {
+      // Manually activate access for paying student
+      const enrollment = await db.enrollment.upsert({
+        where: { userId_courseId: { userId, courseId } },
+        update: { status: 'active', source: 'manual' },
+        create: {
+          userId,
+          courseId,
+          status: 'active',
+          source: 'manual',
+          progressPercent: 0,
+        },
+      });
+
+      await db.auditLog
+        .create({
           data: {
             actorId: adminUser.id,
             action: 'MANUAL_COURSE_ACTIVATION',
@@ -56,13 +68,14 @@ export async function POST(request: Request) {
             entityId: `${userId}:${courseId}`,
             metadata: { reason: reason || 'Manual activation for paying student' },
           },
-        }).catch(() => null);
+        })
+        .catch(() => null);
 
-        return NextResponse.json({ success: true, action: 'enrolled', enrollment });
-      }
-    } catch {
-      // Database offline fallback
-      return NextResponse.json({ success: true, action: action || 'enrolled' });
+      revalidatePath('/dashboard');
+      revalidatePath('/admin/users');
+      if (course?.slug) revalidatePath(`/courses/${course.slug}`);
+
+      return NextResponse.json({ success: true, action: 'enrolled', enrollment });
     }
   } catch (error: any) {
     return NextResponse.json({ error: error.message || 'Operation failed' }, { status: 500 });

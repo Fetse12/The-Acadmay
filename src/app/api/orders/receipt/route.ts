@@ -80,76 +80,81 @@ export async function POST(request: Request) {
     }
 
     // Lookup course
-    let course: any = null;
-    try {
-      course = await db.course.findFirst({
-        where: {
-          OR: [{ slug: courseSlug }, { id: courseSlug }],
-          deletedAt: null,
+    const course = await db.course.findFirst({
+      where: {
+        OR: [{ slug: courseSlug }, { id: courseSlug }],
+        deletedAt: null,
+      },
+      include: {
+        modules: {
+          orderBy: { position: 'asc' },
+          include: {
+            lessons: { orderBy: { position: 'asc' }, select: { id: true } },
+          },
         },
-      });
-    } catch {
-      // Offline fallback
+      },
+    });
+
+    if (!course) {
+      return NextResponse.json({ error: 'Course not found' }, { status: 404 });
     }
 
-    const courseId = course?.id || 'demo-course-sba';
-    const amountMinor = course?.priceMinor || 120000;
+    const courseId = course.id;
+    const firstLessonId = course.modules?.[0]?.lessons?.[0]?.id || undefined;
+    const amountMinor = course.priceMinor || 120000;
     const orderTxRef = `REC-${nanoid(12).toUpperCase()}`;
 
-    let order: any = null;
-    try {
-      order = await db.order.create({
-        data: {
-          userId,
-          courseId,
-          txRef: orderTxRef,
-          amountMinor,
-          currency: 'ETB',
-          status: autoApprove ? 'paid' : 'pending',
-          payment: {
-            create: {
-              provider: bank.toLowerCase(),
-              providerRef: txRef,
-              status: autoApprove ? 'verified' : 'pending',
-              rawPayload: {
-                receiptUrl,
-                bank,
-                userTxRef: txRef,
-                uploadedAt: new Date().toISOString(),
-              },
+    const order = await db.order.create({
+      data: {
+        userId,
+        courseId,
+        txRef: orderTxRef,
+        amountMinor,
+        currency: course.currency || 'ETB',
+        status: autoApprove ? 'paid' : 'pending',
+        payment: {
+          create: {
+            provider: bank.toLowerCase(),
+            providerRef: txRef,
+            status: autoApprove ? 'verified' : 'pending',
+            rawPayload: {
+              receiptUrl,
+              bank,
+              userTxRef: txRef,
+              uploadedAt: new Date().toISOString(),
             },
           },
         },
-        include: { payment: true },
-      });
+      },
+      include: { payment: true },
+    });
 
-      // If approved or autoApprove (or user requested instant learning), create enrollment
-      if (autoApprove && userId) {
-        await db.enrollment.upsert({
-          where: { userId_courseId: { userId, courseId } },
-          create: {
-            userId,
-            courseId,
-            status: 'active',
-            source: 'purchase',
-            progressPercent: 0,
-          },
-          update: {
-            status: 'active',
-          },
-        });
-      }
-    } catch (e: any) {
-      console.warn('Database write failed, using mock order response:', e?.message);
+    if (autoApprove && userId) {
+      await db.enrollment.upsert({
+        where: { userId_courseId: { userId, courseId } },
+        create: {
+          userId,
+          courseId,
+          status: 'active',
+          source: 'purchase',
+          orderId: order.id,
+          progressPercent: 0,
+        },
+        update: {
+          status: 'active',
+          orderId: order.id,
+        },
+      });
     }
 
     return NextResponse.json({
       success: true,
-      orderId: order?.id || `ord-${Date.now()}`,
+      orderId: order.id,
       orderTxRef,
       receiptUrl,
       bank,
       txRef,
+      firstLessonId,
       autoApproved: autoApprove,
       message: autoApprove
         ? 'Payment verified! Enrollment activated.'

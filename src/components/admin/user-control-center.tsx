@@ -121,7 +121,7 @@ export function UserControlCenter({ initialUsers, availableCourses }: UserContro
     const courseTitle = courseObj?.title || 'Selected Course';
 
     try {
-      await fetch('/api/admin/enrollments', {
+      const res = await fetch('/api/admin/enrollments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -131,6 +131,10 @@ export function UserControlCenter({ initialUsers, availableCourses }: UserContro
           reason: 'Manual activation for paying student',
         }),
       });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        throw new Error(data?.error || 'Course activation failed');
+      }
 
       // Update local state
       setUsers((prev) =>
@@ -140,7 +144,9 @@ export function UserControlCenter({ initialUsers, availableCourses }: UserContro
             return {
               ...u,
               enrollmentsCount: (u.enrollmentsCount || 0) + 1,
-              enrolledCourseTitles: [...currentTitles, courseTitle],
+              enrolledCourseTitles: currentTitles.includes(courseTitle)
+                ? currentTitles
+                : [...currentTitles, courseTitle],
             };
           }
           return u;
@@ -149,8 +155,8 @@ export function UserControlCenter({ initialUsers, availableCourses }: UserContro
 
       showToast(`Activated full access to "${courseTitle}" for ${selectedUserForCourse.name}.`);
       setSelectedUserForCourse(null);
-    } catch {
-      showToast('Course activation failed', 'danger');
+    } catch (err: any) {
+      showToast(err?.message || 'Course activation failed', 'danger');
     } finally {
       setIsSubmitting(false);
     }

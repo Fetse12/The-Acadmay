@@ -3,50 +3,11 @@ import { getCurrentUser } from '@/lib/auth';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ShieldCheck, BookOpen, Users, CreditCard, Award, Check, UserX, PlusCircle, ArrowRight, AlertTriangle } from 'lucide-react';
+import { ShieldCheck, BookOpen, Users, CreditCard, Award, UserX, PlusCircle, ArrowRight } from 'lucide-react';
+import { ApproveButton } from './courses/_components/approve-button';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Operations Administration | Timhirt Academy' };
-
-const DEMO_PENDING_COURSES = [
-  {
-    id: 'demo-pending-1',
-    title: 'Cloud-Native Distributed Systems with Go & Kubernetes',
-    slug: 'cloud-native-go',
-    priceMinor: 620000,
-    currency: 'ETB',
-    instructor: { name: 'Abebe Mengistu', email: 'abebe.m@academy.com' },
-    modules: [{ id: 'm-1', lessons: [{}, {}, {}] }],
-    updatedAt: new Date('2026-11-20'),
-  },
-];
-
-const DEMO_AUDIT_LOGS = [
-  {
-    id: 'audit-1',
-    action: 'COURSE_PUBLISHED',
-    entityType: 'Course',
-    entityId: 'demo-course-1',
-    createdAt: new Date('2026-11-20T10:15:00Z'),
-    actor: { name: 'System Admin' },
-  },
-  {
-    id: 'audit-2',
-    action: 'INSTRUCTOR_ROLE_GRANTED',
-    entityType: 'User',
-    entityId: 'demo-instructor-id',
-    createdAt: new Date('2026-11-19T14:22:00Z'),
-    actor: { name: 'System Admin' },
-  },
-  {
-    id: 'audit-3',
-    action: 'SUSPICIOUS_ACCOUNT_SUSPENDED',
-    entityType: 'User',
-    entityId: 'marta.flagged@gmail.com',
-    createdAt: new Date('2026-11-21T18:40:00Z'),
-    actor: { name: 'System Admin' },
-  },
-];
 
 export default async function AdminDashboardPage() {
   const user = await getCurrentUser();
@@ -54,18 +15,21 @@ export default async function AdminDashboardPage() {
     redirect('/dashboard');
   }
 
-  let userCount = 142;
-  let courseCount = 18;
-  let orderCount = 38;
-  let enrollmentCount = 260;
-  let pendingCourses: any[] = DEMO_PENDING_COURSES;
-  let recentAuditLogs: any[] = DEMO_AUDIT_LOGS;
+  let userCount = 0;
+  let courseCount = 0;
+  let orderCount = 0;
+  let pendingOrderCount = 0;
+  let enrollmentCount = 0;
+  let pendingCourses: any[] = [];
+  let recentAuditLogs: any[] = [];
+  let dbError: string | null = null;
 
   try {
     const results = await Promise.all([
       db.user.count(),
       db.course.count({ where: { status: 'published', deletedAt: null } }),
       db.order.count({ where: { status: 'paid' } }),
+      db.order.count({ where: { status: 'pending' } }),
       db.enrollment.count({ where: { status: 'active' } }),
       db.course.findMany({
         where: { status: 'in_review', deletedAt: null },
@@ -84,11 +48,13 @@ export default async function AdminDashboardPage() {
     userCount = results[0];
     courseCount = results[1];
     orderCount = results[2];
-    enrollmentCount = results[3];
-    pendingCourses = results[4].length > 0 ? results[4] : DEMO_PENDING_COURSES;
-    recentAuditLogs = results[5].length > 0 ? results[5] : DEMO_AUDIT_LOGS;
-  } catch {
-    // Fallback
+    pendingOrderCount = results[3];
+    enrollmentCount = results[4];
+    pendingCourses = results[5];
+    recentAuditLogs = results[6];
+  } catch (err) {
+    dbError = 'Could not connect to database.';
+    console.error('[AdminDashboardPage] DB error:', err);
   }
 
   const stats = [
@@ -101,6 +67,12 @@ export default async function AdminDashboardPage() {
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] font-body py-10 px-6">
       <div className="max-w-6xl mx-auto space-y-10">
+        {dbError && (
+          <div className="rounded-[6px] border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 font-mono">
+            {dbError}
+          </div>
+        )}
+
         {/* Header */}
         <div className="border-b border-[var(--line)] pb-5 flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-4">
           <div>
@@ -114,7 +86,14 @@ export default async function AdminDashboardPage() {
               Complete control center for student activation, instructor governance, and catalog moderation.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/admin/orders"
+              className="text-xs font-semibold bg-[var(--sand)] border border-[var(--sand-2)] hover:border-[var(--brand)] text-[var(--brand)] px-4 py-2 rounded-[4px] no-underline inline-flex items-center gap-2"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              Payment Orders {pendingOrderCount > 0 ? `(${pendingOrderCount} pending)` : ''}
+            </Link>
             <Link
               href="/admin/users"
               className="text-xs font-semibold bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white px-4 py-2 rounded-[4px] no-underline inline-flex items-center gap-2"
@@ -142,14 +121,21 @@ export default async function AdminDashboardPage() {
               Manage Paying Student Enrollments & Suspicious Accounts
             </h3>
             <p className="text-xs text-[var(--ink)] leading-relaxed">
-              Manually activate students who made offline payments (bank deposits/Telebirr direct), promote or demote instructors, or terminate accounts showing suspicious activity.
+              Approve pending student payment receipts, manually activate students who paid offline, promote or demote instructors, or suspend suspicious accounts.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
             <Link
-              href="/admin/users"
+              href="/admin/orders"
               className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-4 py-2.5 rounded-[4px] inline-flex items-center gap-1.5 no-underline flex-shrink-0"
+            >
+              <CreditCard className="w-3.5 h-3.5" />
+              Review Pending Orders ({pendingOrderCount})
+            </Link>
+            <Link
+              href="/admin/users"
+              className="border border-[var(--brand)] text-[var(--brand)] hover:bg-[var(--brand-50)] text-xs font-semibold px-4 py-2.5 rounded-[4px] inline-flex items-center gap-1.5 no-underline flex-shrink-0"
             >
               <PlusCircle className="w-3.5 h-3.5" />
               Activate Paying Student
@@ -197,34 +183,38 @@ export default async function AdminDashboardPage() {
             </span>
           </div>
 
-          <div className="divide-y divide-[var(--line)] px-5 pb-2">
-            {pendingCourses.map((c) => (
-              <div key={c.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div>
-                  <h3 className="font-heading text-base font-semibold text-[var(--brand)]">{c.title}</h3>
-                  <div className="flex items-center gap-3 text-xs text-[var(--mut)] mt-1">
-                    <span>Instructor: {c.instructor?.name} ({c.instructor?.email})</span>
-                    <span>·</span>
-                    <span>Tuition: {c.priceMinor ? `ETB ${(c.priceMinor / 100).toLocaleString()}` : 'Free'}</span>
+          {pendingCourses.length === 0 ? (
+            <div className="px-5 pb-6 pt-2 text-xs text-[var(--mut)] flex items-center justify-between">
+              <span>No courses currently awaiting review.</span>
+              <Link href="/admin/courses" className="text-[var(--brand)] font-semibold hover:underline">
+                View all courses →
+              </Link>
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--line)] px-5 pb-2">
+              {pendingCourses.map((c) => (
+                <div key={c.id} className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="font-heading text-base font-semibold text-[var(--brand)]">{c.title}</h3>
+                    <div className="flex items-center gap-3 text-xs text-[var(--mut)] mt-1">
+                      <span>Instructor: {c.instructor?.name} ({c.instructor?.email})</span>
+                      <span>·</span>
+                      <span>Tuition: {c.priceMinor ? `ETB ${(c.priceMinor / 100).toLocaleString()}` : 'Free'}</span>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <Link
+                      href={`/courses/${c.slug}`}
+                      className="border border-[var(--line)] hover:bg-[var(--brand-50)] text-xs font-semibold px-3 py-1.5 rounded-[4px] text-[var(--brand)] no-underline"
+                    >
+                      Preview
+                    </Link>
+                    <ApproveButton courseId={c.id} courseTitle={c.title} />
                   </div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <Link
-                    href={`/courses/${c.slug}`}
-                    className="border border-[var(--line)] hover:bg-[var(--brand-50)] text-xs font-semibold px-3 py-1.5 rounded-[4px] text-[var(--brand)] no-underline"
-                  >
-                    Preview
-                  </Link>
-                  <button
-                    type="button"
-                    className="bg-[var(--ok)] hover:opacity-90 text-white text-xs font-semibold px-3.5 py-1.5 rounded-[4px] inline-flex items-center gap-1.5"
-                  >
-                    <Check className="w-3.5 h-3.5" /> Approve & Publish
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
 
         {/* Audit Log Trail */}
@@ -238,17 +228,21 @@ export default async function AdminDashboardPage() {
             </Link>
           </div>
 
-          <div className="divide-y divide-[var(--line)]">
-            {recentAuditLogs.map((log) => (
-              <div key={log.id} className="py-3 flex items-center justify-between text-xs font-mono">
-                <div className="flex items-center gap-3">
-                  <span className="text-[var(--brand)] font-semibold">{log.action}</span>
-                  <span className="text-[var(--mut)]">{log.entityType} ({log.entityId})</span>
+          {recentAuditLogs.length === 0 ? (
+            <p className="text-xs text-[var(--mut)] py-2">No audit events recorded yet.</p>
+          ) : (
+            <div className="divide-y divide-[var(--line)]">
+              {recentAuditLogs.map((log) => (
+                <div key={log.id} className="py-3 flex items-center justify-between text-xs font-mono">
+                  <div className="flex items-center gap-3">
+                    <span className="text-[var(--brand)] font-semibold">{log.action}</span>
+                    <span className="text-[var(--mut)]">{log.entity} ({log.entityId})</span>
+                  </div>
+                  <span className="text-[var(--mut)]">by {log.actor?.name || 'System'}</span>
                 </div>
-                <span className="text-[var(--mut)]">by {log.actor?.name || 'System'}</span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </div>
     </div>

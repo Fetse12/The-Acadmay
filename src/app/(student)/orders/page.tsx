@@ -139,7 +139,10 @@ export default async function OrdersPage() {
               <tbody className="divide-y divide-[var(--border-default)] text-xs">
                 {orders.map((order) => {
                   const receiptUrl = (order.payment?.rawPayload as any)?.receiptUrl;
-                  const firstLessonId = order.course?.modules?.[0]?.lessons?.[0]?.id || 'lesson-1';
+                  const firstLessonId = order.course?.modules?.[0]?.lessons?.[0]?.id;
+                  const learnHref = firstLessonId
+                    ? `/learn/${order.course.slug}/${firstLessonId}`
+                    : `/learn/${order.course.slug}`;
                   return (
                     <tr key={order.id} className="hover:bg-[var(--bg-canvas)] transition-colors">
                       <td className="py-3.5 px-4 font-medium text-[var(--text-primary)]">
@@ -186,7 +189,7 @@ export default async function OrdersPage() {
                       <td className="py-3.5 px-4">
                         {order.status === 'paid' ? (
                           <Link
-                            href={`/learn/${order.course.slug}/${firstLessonId}`}
+                            href={learnHref}
                             className="bg-[var(--brand)] text-white text-[11px] font-semibold px-3 py-1.5 rounded no-underline inline-block hover:bg-[var(--brand-hover)]"
                           >
                             Study

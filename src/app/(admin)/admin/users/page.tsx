@@ -82,12 +82,13 @@ export default async function AdminUsersPage() {
 
   let users: any[] = [];
   let courses: any[] = [];
+  let dbConnected = false;
 
   try {
     const [dbUsers, dbCourses] = await Promise.all([
       db.user.findMany({
         orderBy: { createdAt: 'desc' },
-        take: 50,
+        take: 100,
         select: {
           id: true,
           name: true,
@@ -96,7 +97,7 @@ export default async function AdminUsersPage() {
           status: true,
           createdAt: true,
           enrollments: {
-            where: { status: 'active' },
+            where: { status: { in: ['active', 'completed'] } },
             include: { course: { select: { title: true } } },
           },
         },
@@ -104,31 +105,30 @@ export default async function AdminUsersPage() {
       db.course.findMany({
         where: { deletedAt: null },
         select: { id: true, title: true, slug: true },
+        orderBy: { title: 'asc' },
       }),
     ]);
 
-    if (dbUsers && dbUsers.length > 0) {
-      users = dbUsers.map((u: any) => ({
-        id: u.id,
-        name: u.name,
-        email: u.email,
-        role: u.role,
-        status: u.status,
-        createdAt: u.createdAt,
-        enrollmentsCount: u.enrollments?.length || 0,
-        enrolledCourseTitles: (u.enrollments || []).map((e: any) => e.course.title),
-      }));
-    }
-
-    if (dbCourses && dbCourses.length > 0) {
-      courses = dbCourses;
-    }
+    dbConnected = true;
+    users = dbUsers.map((u: any) => ({
+      id: u.id,
+      name: u.name,
+      email: u.email,
+      role: u.role,
+      status: u.status,
+      createdAt: u.createdAt,
+      enrollmentsCount: u.enrollments?.length || 0,
+      enrolledCourseTitles: (u.enrollments || []).map((e: any) => e.course.title),
+    }));
+    courses = dbCourses;
   } catch {
     // Database offline fallback
   }
 
-  if (users.length === 0) users = DEMO_ADMIN_USERS;
-  if (courses.length === 0) courses = DEMO_COURSES;
+  if (!dbConnected) {
+    if (users.length === 0) users = DEMO_ADMIN_USERS;
+    if (courses.length === 0) courses = DEMO_COURSES;
+  }
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--ink)] font-body py-10 px-6">

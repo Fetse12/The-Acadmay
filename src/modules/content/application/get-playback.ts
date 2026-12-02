@@ -1,15 +1,15 @@
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { ForbiddenError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 import { resolveLessonAccess } from '@/modules/learning/application/resolve-lesson-access';
 import { getVideoPlaybackInfo } from '../infra/video-providers';
 
 export async function getPlayback(lessonId: string) {
-  const session = await auth();
-  const user = session?.user?.id
+  const currentUser = await getCurrentUser();
+  const user = currentUser?.id
     ? {
-        id: session.user.id,
-        role: (session.user as { role?: string }).role ?? 'student',
-        status: (session.user as { status?: string }).status ?? 'active',
+        id: currentUser.id,
+        role: currentUser.role ?? 'student',
+        status: currentUser.status ?? 'active',
       }
     : null;
 

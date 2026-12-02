@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
 import { toApiError } from '@/lib/errors';
@@ -11,7 +12,6 @@ export async function POST(
     const { id } = await params;
 
     const user = await getCurrentUser();
-    // role is stored as a custom claim on the session user object
     const userRole = (user as any)?.role ?? user?.role;
     if (!user?.id || userRole !== 'admin') {
       return NextResponse.json(
@@ -75,6 +75,12 @@ export async function POST(
         },
       })
       .catch(() => null);
+
+    revalidatePath('/');
+    revalidatePath('/courses');
+    revalidatePath(`/courses/${updated.slug}`);
+    revalidatePath('/admin');
+    revalidatePath('/admin/courses');
 
     return NextResponse.json({ success: true, course: updated });
   } catch (error) {

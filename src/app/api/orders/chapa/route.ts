@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { initializeChapaPayment } from '@/modules/commerce/infra/payment-gateways/chapa';
 import { nanoid } from 'nanoid';
@@ -8,11 +8,14 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(request: Request) {
   try {
-    const session = await auth();
-    const userId = session?.user?.id || 'demo-student-id';
-    const userEmail = session?.user?.email || 'student@academy.com';
-    const userName = session?.user?.name || 'Abebe Student';
-    const [firstName = 'Abebe', lastName = 'Student'] = userName.split(' ');
+    const currentUser = await getCurrentUser();
+    if (!currentUser?.id) {
+      return NextResponse.json({ error: 'Please sign in before proceeding to payment.' }, { status: 401 });
+    }
+    const userId = currentUser.id;
+    const userEmail = currentUser.email || 'student@academy.com';
+    const userName = currentUser.name || 'Student';
+    const [firstName = 'Student', lastName = 'Learner'] = userName.split(' ');
 
     const body = await request.json();
     const { courseSlug, couponCode } = body;
