@@ -63,6 +63,7 @@ export default async function LessonQuizPage({ params }: PageProps) {
     title: quiz.title,
     instructions: quiz.instructions,
     passPercent: quiz.passPercent,
+    gatingMode: quiz.gatingMode,
     timeLimitSeconds: quiz.timeLimitSeconds,
     maxAttempts: quiz.maxAttempts,
     shuffleQuestions: quiz.shuffleQuestions,
@@ -72,6 +73,7 @@ export default async function LessonQuizPage({ params }: PageProps) {
       text: q.text,
       points: Number(q.points),
       difficulty: q.difficulty,
+      explanation: q.explanation,
       type: q.type,
       options: q.options.map((o) => ({
         id: o.id,

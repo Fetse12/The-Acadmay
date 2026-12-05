@@ -1,7 +1,9 @@
 import { db } from '@/lib/db';
 import type { Metadata } from 'next';
 import { Tag } from 'lucide-react';
+import { CategoryManager } from './_components/category-manager';
 
+export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Category Taxonomy | Admin' };
 
 export default async function AdminCategoriesPage() {
@@ -28,40 +30,7 @@ export default async function AdminCategoriesPage() {
           </p>
         </div>
 
-        <div className="bg-[var(--bg-surface)] border border-[var(--border-default)] rounded-[8px] overflow-hidden shadow-sm">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-[var(--bg-muted)] border-b border-[var(--border-default)] text-[10px] font-mono uppercase text-[var(--text-secondary)]">
-                <th className="py-3 px-4">Category Name</th>
-                <th className="py-3 px-4">URL Slug</th>
-                <th className="py-3 px-4">Description</th>
-                <th className="py-3 px-4">Associated Courses</th>
-                <th className="py-3 px-4">Sort Order</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-default)] text-xs">
-              {categories.map((cat) => (
-                <tr key={cat.id} className="hover:bg-[var(--bg-canvas)] transition-colors">
-                  <td className="py-3 px-4 font-medium text-[var(--text-primary)]">
-                    {cat.name}
-                  </td>
-                  <td className="py-3 px-4 font-mono text-[var(--text-secondary)]">
-                    {cat.slug}
-                  </td>
-                  <td className="py-3 px-4 text-[var(--text-secondary)] max-w-xs truncate">
-                    {cat.description || '—'}
-                  </td>
-                  <td className="py-3 px-4 font-mono tabular-nums text-[var(--text-secondary)]">
-                    {cat._count.courses} tracks
-                  </td>
-                  <td className="py-3 px-4 font-mono tabular-nums text-[var(--text-secondary)]">
-                    {cat.position}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <CategoryManager initialCategories={categories} />
       </div>
     </div>
   );

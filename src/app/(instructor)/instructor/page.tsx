@@ -3,46 +3,10 @@ import { db } from '@/lib/db';
 import { redirect } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Plus, Edit3, ArrowRight, Users, BookOpen } from 'lucide-react';
+import { Plus, Edit3, Users } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Instructor Studio | Timhirt Academy' };
-
-const DEMO_COURSES = [
-  {
-    id: 'demo-course-1',
-    title: 'Full-Stack Web Development with Next.js & PostgreSQL',
-    slug: 'nextjs-fullstack',
-    status: 'published',
-    level: 'intermediate',
-    priceMinor: 499900,
-    currency: 'ETB',
-    updatedAt: new Date('2026-11-20'),
-    modules: [
-      { id: 'mod-1', title: 'Module 1: Foundations & Architecture', lessons: [{ id: 'l-1', quiz: null }, { id: 'l-2', quiz: { id: 'q-1' } }] },
-      { id: 'mod-2', title: 'Module 2: Advanced Data & Cache', lessons: [{ id: 'l-3', quiz: null }] },
-    ],
-    enrollments: [
-      { id: 'en-1', status: 'active' },
-      { id: 'en-2', status: 'active' },
-      { id: 'en-3', status: 'active' },
-    ],
-  },
-  {
-    id: 'demo-course-2',
-    title: 'Fintech & Payment Integration with Chapa & Telebirr',
-    slug: 'fintech-payments',
-    status: 'draft',
-    level: 'advanced',
-    priceMinor: 350000,
-    currency: 'ETB',
-    updatedAt: new Date('2026-11-18'),
-    modules: [
-      { id: 'mod-3', title: 'Module 1: Payment Gateways', lessons: [{ id: 'l-4', quiz: null }] },
-    ],
-    enrollments: [],
-  },
-];
 
 export default async function InstructorDashboardPage() {
   const user = await getCurrentUser();
@@ -51,9 +15,10 @@ export default async function InstructorDashboardPage() {
   }
 
   let courses: any[] = [];
+  let dbError: string | null = null;
   try {
     courses = await db.course.findMany({
-      where: { instructorId: user.id, deletedAt: null },
+      where: user.role === 'admin' ? { deletedAt: null } : { instructorId: user.id, deletedAt: null },
       include: {
         modules: {
           include: {
@@ -62,16 +27,12 @@ export default async function InstructorDashboardPage() {
             },
           },
         },
-        enrollments: { where: { status: 'active' } },
+        enrollments: { where: { status: { in: ['active', 'completed'] } } },
       },
       orderBy: { updatedAt: 'desc' },
     });
   } catch {
-    // Fallback
-  }
-
-  if (courses.length === 0) {
-    courses = DEMO_COURSES;
+    dbError = 'Could not load courses from database.';
   }
 
   const totalStudents = courses.reduce((acc, c) => acc + (c.enrollments?.length || 0), 0);
@@ -105,6 +66,12 @@ export default async function InstructorDashboardPage() {
             Create new track
           </Link>
         </div>
+
+        {dbError && (
+          <div className="rounded-[6px] border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700 font-mono">
+            {dbError}
+          </div>
+        )}
 
         {/* Studio Statistics Bar */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -144,7 +111,21 @@ export default async function InstructorDashboardPage() {
             </h2>
           </div>
 
-          <table className="w-full text-left border-collapse text-xs">
+          {courses.length === 0 && !dbError ? (
+            <div className="p-10 text-center space-y-3">
+              <p className="text-sm text-[var(--mut)]">
+                You haven&apos;t created any curriculum tracks yet.
+              </p>
+              <Link
+                href="/instructor/courses/new"
+                className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] text-white text-xs font-semibold px-4 py-2 rounded-[4px] inline-flex items-center gap-1.5 transition-colors no-underline"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create your first course
+              </Link>
+            </div>
+          ) : (
+            <table className="w-full text-left border-collapse text-xs">
             <thead>
               <tr className="bg-[var(--brand)] text-white font-semibold">
                 <th className="py-3 px-4">Track Title</th>
@@ -208,8 +189,9 @@ export default async function InstructorDashboardPage() {
                   </tr>
                 );
               })}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          )}
         </section>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import { db } from '@/lib/db';
 import { getCurrentUser } from '@/lib/auth';
+import { refundOrder } from '@/modules/commerce/application/refund-order';
 import type { Metadata } from 'next';
-import { CreditCard, CheckCircle2, FileText, ExternalLink } from 'lucide-react';
+import { CreditCard, CheckCircle2, FileText, ExternalLink, RotateCcw } from 'lucide-react';
 import { revalidatePath } from 'next/cache';
 
 export const dynamic = 'force-dynamic';
@@ -110,6 +111,21 @@ export default async function AdminOrdersPage() {
     }
   }
 
+  async function refundOrderAction(formData: FormData) {
+    'use server';
+    const orderId = formData.get('orderId')?.toString();
+    if (!orderId) return;
+
+    const result = await refundOrder(orderId);
+    revalidatePath('/admin');
+    revalidatePath('/admin/orders');
+    revalidatePath('/dashboard');
+    revalidatePath('/orders');
+    if (result?.courseSlug) {
+      revalidatePath(`/courses/${result.courseSlug}`);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] py-10 px-6">
       <div className="max-w-6xl mx-auto space-y-8">
@@ -122,7 +138,7 @@ export default async function AdminOrdersPage() {
             Transactions & Order Verification ({orders.length})
           </h1>
           <p className="text-xs text-[var(--text-secondary)] mt-1">
-            Review offline Ethiopian bank deposit slips, verify Chapa transaction references, and activate learner enrollments.
+            Review offline Ethiopian bank deposit slips, verify Melapays transaction references, and activate learner enrollments.
           </p>
         </div>
 
@@ -191,16 +207,23 @@ export default async function AdminOrdersPage() {
                       </td>
                       <td className="py-3 px-4">
                         <span
-                          className={`text-[10px] font-mono px-2 py-0.5 rounded-[4px] uppercase font-semibold border ${order.status === 'paid' && !order.flaggedForReview
-                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                            : 'bg-amber-50 text-amber-800 border-amber-200'
-                            }`}
+                          className={`text-[10px] font-mono px-2 py-0.5 rounded-[4px] uppercase font-semibold border ${
+                            order.status === 'refunded'
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : order.status === 'paid' && !order.flaggedForReview
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
                         >
                           {order.flaggedForReview ? 'flagged' : order.status}
                         </span>
                       </td>
                       <td className="py-3 px-4 text-right">
-                        {isPending ? (
+                        {order.status === 'refunded' ? (
+                          <span className="text-[11px] text-red-700 font-medium inline-flex items-center gap-1">
+                            <RotateCcw className="w-3.5 h-3.5" /> Refunded
+                          </span>
+                        ) : isPending ? (
                           <form action={approveOrder} className="inline-block">
                             <input type="hidden" name="orderId" value={order.id} />
                             <button
@@ -212,9 +235,21 @@ export default async function AdminOrdersPage() {
                             </button>
                           </form>
                         ) : (
-                          <span className="text-[11px] text-[var(--ok)] font-medium inline-flex items-center gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" /> Approved
-                          </span>
+                          <div className="inline-flex items-center gap-2">
+                            <span className="text-[11px] text-[var(--ok)] font-medium inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> Approved
+                            </span>
+                            <form action={refundOrderAction} className="inline-block">
+                              <input type="hidden" name="orderId" value={order.id} />
+                              <button
+                                type="submit"
+                                className="border border-red-200 text-red-700 hover:bg-red-50 text-[11px] font-semibold px-2.5 py-1 rounded transition-colors inline-flex items-center gap-1"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>Refund</span>
+                              </button>
+                            </form>
+                          </div>
                         )}
                       </td>
                     </tr>

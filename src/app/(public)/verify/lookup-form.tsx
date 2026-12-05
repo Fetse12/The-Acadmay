@@ -3,11 +3,13 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
+import { useI18n } from '@/lib/i18n/context';
 
 export function CertificateLookupForm({ defaultCode = '' }: { defaultCode?: string }) {
   const [code, setCode] = useState(defaultCode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const router = useRouter();
+  const { dict } = useI18n();
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -27,7 +29,7 @@ export function CertificateLookupForm({ defaultCode = '' }: { defaultCode?: stri
             type="text"
             value={code}
             onChange={(e) => setCode(e.target.value)}
-            placeholder="Enter credential code (e.g. ACAD-2026-ETH9821)"
+            placeholder={dict.verify.inputPlaceholder}
             required
             className="w-full bg-[var(--bg)] border border-[var(--line)] rounded-[4px] pl-9 pr-3 py-2.5 text-xs font-mono uppercase text-[var(--ink)] placeholder:normal-case placeholder:text-[var(--mut)] focus:outline-none focus:ring-1 focus:ring-[var(--brand)]"
           />
@@ -37,7 +39,7 @@ export function CertificateLookupForm({ defaultCode = '' }: { defaultCode?: stri
           disabled={isSubmitting || !code.trim()}
           className="bg-[var(--brand)] hover:bg-[var(--brand-hover)] disabled:opacity-50 text-white text-xs font-semibold px-5 py-2.5 rounded-[4px] transition-colors whitespace-nowrap"
         >
-          {isSubmitting ? 'Verifying...' : 'Verify Code'}
+          {isSubmitting ? 'Verifying...' : dict.verify.lookupButton}
         </button>
       </form>
     </div>

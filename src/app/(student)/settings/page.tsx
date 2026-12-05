@@ -1,15 +1,39 @@
 'use client';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Settings, CheckCircle2 } from 'lucide-react';
+import { useI18n, type SupportedLanguage } from '@/lib/i18n';
 
 export default function SettingsPage() {
+  const { setLanguage } = useI18n();
   const [name, setName] = useState('');
   const [bio, setBio] = useState('');
-  const [locale, setLocale] = useState('en');
+  const [locale, setLocale] = useState<SupportedLanguage>('en');
+  const [loadingProfile, setLoadingProfile] = useState(true);
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/profile', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.user) return;
+        setName(data.user.name || '');
+        setBio(data.user.bio || '');
+        if (data.user.locale && ['en', 'am', 'om', 'ti'].includes(data.user.locale)) {
+          setLocale(data.user.locale as SupportedLanguage);
+        }
+      })
+      .catch(() => null)
+      .finally(() => {
+        if (active) setLoadingProfile(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -19,9 +43,10 @@ export default function SettingsPage() {
       const res = await fetch('/api/profile', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: name || undefined, bio: bio || undefined, locale }),
+        body: JSON.stringify({ name: name || undefined, bio, locale }),
       });
       if (!res.ok) throw new Error('Failed to update profile');
+      setLanguage(locale);
       setStatusMessage({ text: 'Preferences updated successfully.', type: 'success' });
     } catch (err: unknown) {
       setStatusMessage({ text: (err as Error).message || 'Update failed', type: 'error' });
@@ -67,6 +92,7 @@ export default function SettingsPage() {
             <Input
               value={name}
               onChange={(e) => setName(e.target.value)}
+              disabled={loadingProfile}
               placeholder="e.g. Abebe Bekele"
               className="bg-[var(--bg-canvas)] text-sm"
             />
@@ -74,11 +100,12 @@ export default function SettingsPage() {
 
           <div>
             <label className="block text-xs font-mono text-[var(--text-secondary)] mb-1">
-              Biography & Learning Objectives
+              Biography &amp; Learning Objectives
             </label>
             <textarea
               value={bio}
               onChange={(e) => setBio(e.target.value)}
+              disabled={loadingProfile}
               rows={4}
               placeholder="Tell instructors and fellow scholars about your background..."
               className="w-full bg-[var(--bg-canvas)] border border-[var(--border-default)] rounded-[6px] p-3 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-1 focus:ring-[var(--accent-primary)]"
@@ -91,18 +118,21 @@ export default function SettingsPage() {
             </label>
             <select
               value={locale}
-              onChange={(e) => setLocale(e.target.value)}
+              onChange={(e) => setLocale(e.target.value as SupportedLanguage)}
+              disabled={loadingProfile}
               className="w-full bg-[var(--bg-canvas)] border border-[var(--border-default)] rounded-[6px] px-3 py-2 text-sm text-[var(--text-primary)] font-mono"
             >
               <option value="en">English (Primary)</option>
               <option value="am">Amharic (አማርኛ)</option>
+              <option value="om">Afaan Oromoo</option>
+              <option value="ti">Tigrinya (ትግርኛ)</option>
             </select>
           </div>
 
           <div className="pt-4 border-t border-[var(--border-default)] flex justify-end">
             <Button
               type="submit"
-              disabled={saving}
+              disabled={saving || loadingProfile}
               className="bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-mono px-5 py-2.5 rounded-[6px]"
             >
               {saving ? 'Updating...' : 'Save Profile Changes'}

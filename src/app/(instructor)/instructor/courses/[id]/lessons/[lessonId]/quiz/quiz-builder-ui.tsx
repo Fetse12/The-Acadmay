@@ -13,6 +13,7 @@ interface QuizBuilderUIProps {
     title: string;
     instructions: string | null;
     passPercent: number;
+    gatingMode?: string;
     timeLimitSeconds: number | null;
     maxAttempts: number | null;
     shuffleQuestions: boolean;
@@ -22,19 +23,21 @@ interface QuizBuilderUIProps {
       text: string;
       points: number;
       difficulty: string | null;
+      explanation?: string | null;
       type: string;
       options: Array<{ id: string; text: string; isCorrect: boolean }>;
     }>;
   };
 }
 
-export function QuizBuilderUI({ courseId, lessonId, quiz }: QuizBuilderUIProps) {
+export function QuizBuilderUI({ courseId: _courseId, lessonId, quiz }: QuizBuilderUIProps) {
   const [activeTab, setActiveTab] = useState<'questions' | 'settings'>('questions');
 
   // Settings State
   const [title, setTitle] = useState(quiz.title);
   const [instructions, setInstructions] = useState(quiz.instructions || '');
   const [passPercent, setPassPercent] = useState(quiz.passPercent);
+  const [gatingMode, setGatingMode] = useState(quiz.gatingMode || 'none');
   const [timeLimitMinutes, setTimeLimitMinutes] = useState(
     quiz.timeLimitSeconds ? Math.round(quiz.timeLimitSeconds / 60) : 0
   );
@@ -55,6 +58,7 @@ export function QuizBuilderUI({ courseId, lessonId, quiz }: QuizBuilderUIProps) 
           title,
           instructions,
           passPercent: Number(passPercent),
+          gatingMode,
           timeLimitSeconds: timeLimitMinutes > 0 ? timeLimitMinutes * 60 : null,
           maxAttempts: maxAttempts > 0 ? Number(maxAttempts) : null,
           shuffleQuestions,
@@ -146,7 +150,7 @@ export function QuizBuilderUI({ courseId, lessonId, quiz }: QuizBuilderUIProps) 
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-mono text-[var(--text-secondary)] mb-1">
                   Passing Threshold (%)
@@ -163,7 +167,7 @@ export function QuizBuilderUI({ courseId, lessonId, quiz }: QuizBuilderUIProps) 
 
               <div>
                 <label className="block text-xs font-mono text-[var(--text-secondary)] mb-1">
-                  Time Limit (minutes, 0 = unlimited)
+                  Time Limit (min, 0 = none)
                 </label>
                 <Input
                   type="number"
@@ -173,6 +177,34 @@ export function QuizBuilderUI({ courseId, lessonId, quiz }: QuizBuilderUIProps) 
                   className="bg-[var(--bg-canvas)] font-mono text-xs w-28"
                 />
               </div>
+
+              <div>
+                <label className="block text-xs font-mono text-[var(--text-secondary)] mb-1">
+                  Max Attempts (0 = unlimited)
+                </label>
+                <Input
+                  type="number"
+                  min="0"
+                  value={maxAttempts}
+                  onChange={(e) => setMaxAttempts(Number(e.target.value))}
+                  className="bg-[var(--bg-canvas)] font-mono text-xs w-28"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono text-[var(--text-secondary)] mb-1">
+                Progression Gating Mode
+              </label>
+              <select
+                value={gatingMode}
+                onChange={(e) => setGatingMode(e.target.value)}
+                className="w-full bg-[var(--bg-canvas)] border border-[var(--border-default)] rounded-[6px] px-3 py-2 text-xs text-[var(--text-primary)] font-mono"
+              >
+                <option value="none">None (Optional self-check)</option>
+                <option value="complete_lesson">Require Pass to Complete Lesson</option>
+                <option value="unlock_next">Require Pass to Unlock Next Lesson</option>
+              </select>
             </div>
 
             <div className="space-y-2 pt-2">

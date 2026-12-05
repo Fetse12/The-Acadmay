@@ -1,13 +1,12 @@
 'use server';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
-import { ForbiddenError } from '@/lib/errors';
+import { getCurrentUser } from '@/lib/auth';
+import { ForbiddenError, UnauthorizedError } from '@/lib/errors';
 
 export async function resetAttempts(quizId: string, userId: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new ForbiddenError('Not authenticated');
-  const role = (session.user as { role?: string }).role;
-  if (role !== 'admin' && role !== 'instructor') {
+  const user = await getCurrentUser();
+  if (!user?.id) throw new UnauthorizedError('Not authenticated');
+  if (user.role !== 'admin' && user.role !== 'instructor') {
     throw new ForbiddenError('Instructor or admin access required');
   }
 

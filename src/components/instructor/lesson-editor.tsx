@@ -11,7 +11,6 @@ import {
   UploadCloud,
   CheckCircle2,
   AlertCircle,
-  Play,
   Film,
   Link2,
 } from 'lucide-react';
@@ -245,7 +244,7 @@ export function LessonEditor({ lesson, courseId, onSave, onCancel }: LessonEdito
                       Click to choose video file (MP4, WebM, MOV)
                     </span>
                     <span className="text-[11px] text-[var(--mut)] block mt-0.5">
-                      Uploads directly to your platform media library.
+                      For local dev up to 4.5 MB. On Vercel production, use External URL / Embed (YouTube Unlisted or Bunny Stream).
                     </span>
                   </div>
                 </div>

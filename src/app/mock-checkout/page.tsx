@@ -2,7 +2,7 @@
 
 import React, { Suspense, useState } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
-import { ShieldCheck, CheckCircle2, ArrowRight, Smartphone, Building2, CreditCard } from 'lucide-react';
+import { ShieldCheck, ArrowRight, Smartphone, Building2, CreditCard } from 'lucide-react';
 
 function MockCheckoutContent() {
   const searchParams = useSearchParams();
@@ -37,7 +37,7 @@ function MockCheckoutContent() {
         <div className="text-center space-y-2 border-b border-[var(--line)] pb-5">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--brand-50)] text-xs font-semibold text-[var(--brand)]">
             <ShieldCheck className="w-4 h-4" />
-            Chapa Payment Gateway (Sandbox Mode)
+            Melapays Payment Gateway (Sandbox Mode)
           </div>
           <h1 className="font-heading text-2xl font-bold text-[var(--brand)]">
             Complete Digital Payment
@@ -126,7 +126,7 @@ function MockCheckoutContent() {
         </button>
 
         <p className="text-[11px] text-center text-[var(--mut)]">
-          In production, this directs to Chapa&apos;s 3D-Secure hosted checkout window.
+          In production, this directs to Melapays&apos; secure hosted checkout window.
         </p>
       </div>
     </div>

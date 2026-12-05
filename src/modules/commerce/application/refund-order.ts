@@ -1,15 +1,17 @@
 'use server';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
-import { ForbiddenError, NotFoundError } from '@/lib/errors';
+import { getCurrentUser } from '@/lib/auth';
+import { ForbiddenError, NotFoundError, UnauthorizedError } from '@/lib/errors';
 
 export async function refundOrder(orderId: string) {
-  const session = await auth();
-  if (!session?.user?.id) throw new ForbiddenError('Not authenticated');
-  const role = (session.user as { role?: string }).role;
-  if (role !== 'admin') throw new ForbiddenError('Admin permission required');
+  const user = await getCurrentUser();
+  if (!user?.id) throw new UnauthorizedError('Not authenticated');
+  if (user.role !== 'admin') throw new ForbiddenError('Admin permission required');
 
-  const order = await db.order.findUnique({ where: { id: orderId } });
+  const order = await db.order.findUnique({
+    where: { id: orderId },
+    include: { course: { select: { slug: true } } },
+  });
   if (!order) throw new NotFoundError('Order not found');
 
   await db.$transaction(async (tx) => {
@@ -20,9 +22,21 @@ export async function refundOrder(orderId: string) {
 
     await tx.enrollment.updateMany({
       where: { orderId },
-      data: { status: 'revoked' },
+      data: { status: 'revoked', revokedReason: 'Order refunded by administrator' },
     });
+
+    await tx.auditLog
+      .create({
+        data: {
+          actorId: user.id,
+          action: 'ORDER_REFUNDED',
+          entity: 'Order',
+          entityId: orderId,
+          metadata: { txRef: order.txRef, userId: order.userId, courseId: order.courseId },
+        },
+      })
+      .catch(() => null);
   });
 
-  return { success: true };
+  return { success: true, courseSlug: order.course?.slug };
 }

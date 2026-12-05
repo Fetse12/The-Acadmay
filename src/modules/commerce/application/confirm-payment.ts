@@ -3,7 +3,11 @@ import { NotFoundError } from '@/lib/errors';
 import { sendPaymentReceiptEmail, sendEnrollmentConfirmationEmail } from '@/modules/notifications';
 import { formatMoney } from '@/lib/utils';
 
-export async function confirmPayment(txRef: string, rawPayload: Record<string, unknown>) {
+export async function confirmPayment(
+  txRef: string,
+  rawPayload: Record<string, unknown>,
+  provider = 'melapays',
+) {
   const order = await db.order.findUnique({
     where: { txRef },
     include: { course: true, user: true },
@@ -22,7 +26,7 @@ export async function confirmPayment(txRef: string, rawPayload: Record<string, u
       where: { orderId: order.id },
       create: {
         orderId: order.id,
-        provider: 'chapa',
+        provider,
         rawPayload: rawPayload as any,
         status: 'verified',
         verifiedAt: new Date(),

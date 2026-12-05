@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { db } from '@/lib/db';
-import { auth } from '@/lib/auth';
+import { getCurrentUser } from '@/lib/auth';
 import { toApiError, UnauthorizedError, ForbiddenError } from '@/lib/errors';
 
 export async function PATCH(
@@ -9,10 +10,9 @@ export async function PATCH(
 ) {
   try {
     const { id } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
-    const userRole = (session.user as { role?: string }).role;
-    if (userRole !== 'admin') throw new ForbiddenError('Admin access required');
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
+    if (user.role !== 'admin') throw new ForbiddenError('Admin access required');
 
     const body = await request.json();
     const { name, slug, description, position } = body;
@@ -27,6 +27,8 @@ export async function PATCH(
       },
     });
 
+    revalidatePath('/admin/categories');
+    revalidatePath('/courses');
     return NextResponse.json({ category });
   } catch (error) {
     return NextResponse.json(toApiError(error), {
@@ -41,12 +43,13 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const session = await auth();
-    if (!session?.user?.id) throw new UnauthorizedError();
-    const userRole = (session.user as { role?: string }).role;
-    if (userRole !== 'admin') throw new ForbiddenError('Admin access required');
+    const user = await getCurrentUser();
+    if (!user?.id) throw new UnauthorizedError();
+    if (user.role !== 'admin') throw new ForbiddenError('Admin access required');
 
     await db.category.delete({ where: { id } });
+    revalidatePath('/admin/categories');
+    revalidatePath('/courses');
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(toApiError(error), {
